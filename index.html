@@ -1,0 +1,1868 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ferrovie di Feudalia - Biglietteria e Infomobilità</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    /* Stile ispirato a Trenitalia */
+    :root {
+      --ti-red: #D4001A;
+      --ti-red-dark: #A60014;
+      --ti-green: #00685E;
+    }
+    .bg-ti-red { background-color: var(--ti-red); }
+    .hover\:bg-ti-red-dark:hover { background-color: var(--ti-red-dark); }
+    .text-ti-red { color: var(--ti-red); }
+    .border-ti-red { border-color: var(--ti-red); }
+    .bg-ti-green { background-color: var(--ti-green); }
+  </style>
+</head>
+<body class="bg-[#F4F5F7] text-slate-800 font-sans min-h-screen flex flex-col">
+
+  <!-- TOP BAR ISTITUZIONALE -->
+  <div class="bg-[#1F242B] text-slate-300 text-[11px] py-1.5 px-4 border-b border-slate-700">
+    <div class="max-w-6xl mx-auto flex justify-between items-center">
+      <span>Gruppo Ferrovie dello Stato Feudale di Sarone — Portale Ufficiale</span>
+      <span id="orologio-live" class="font-mono text-slate-200"></span>
+    </div>
+  </div>
+
+  <!-- HEADER STILE TRENITALIA -->
+  <header class="bg-white shadow-sm border-b border-slate-200 sticky top-0 z-40">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-4">
+      <!-- BRAND / SOLO LOGO -->
+      <div onclick="naviga('cerca')" class="flex items-center cursor-pointer">
+        <img id="navbar-logo" src="logo-feudalia.png" alt="Logo Feudalia" class="h-20 w-auto object-contain" />
+      </div>
+
+      <!-- MENU DI NAVIGAZIONE -->
+      <nav class="flex flex-wrap items-center gap-1 sm:gap-2">
+        <button onclick="naviga('cerca')" id="nav-cerca" class="nav-btn px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold bg-ti-red text-white shadow-sm transition">
+          Cerca Viaggio
+        </button>
+        <button onclick="naviga('viaggi')" id="nav-viaggi" class="nav-btn px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 transition flex items-center gap-1.5">
+          I miei Viaggi
+          <span id="badge-viaggi" class="hidden bg-[#00685E] text-white text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+        </button>
+        <button onclick="naviga('tabellone')" id="nav-tabellone" class="nav-btn px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 transition">
+          Tabellone
+        </button>
+        <button onclick="naviga('infomobilita')" id="nav-infomobilita" class="nav-btn px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 transition flex items-center gap-1.5">
+          Infomobilità
+          <span id="badge-avvisi" class="hidden bg-amber-500 text-white text-[10px] px-1.5 py-0.5 rounded-full">0</span>
+        </button>
+        <button onclick="naviga('verifica')" id="nav-verifica" class="nav-btn px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 transition">
+          Gestisci Biglietto / PNR
+        </button>
+        <button onclick="naviga('taptap')" id="nav-taptap" class="nav-btn px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 transition">
+          Tap & Tap 📲
+        </button>
+        <button onclick="naviga('controllore')" id="nav-controllore" class="nav-btn px-3 py-2 rounded-full text-xs font-bold border border-emerald-600 text-emerald-700 hover:bg-emerald-700 hover:text-white transition">
+          Controllore 👮
+        </button>
+        <button onclick="naviga('admin')" id="nav-admin" class="nav-btn px-3 py-2 rounded-full text-xs font-bold border border-slate-300 text-slate-600 hover:bg-slate-800 hover:text-white transition">
+          Area Riservata 🔒
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- INDICATORE CARICAMENTO -->
+  <div id="loader" class="hidden bg-amber-50 text-amber-900 text-center py-1.5 text-xs font-semibold border-b border-amber-200">
+    ⏳ Aggiornamento orari e circolazione in corso...
+  </div>
+
+  <!-- CONTENUTO PRINCIPALE -->
+  <main class="max-w-6xl mx-auto px-4 py-8 flex-grow w-full">
+
+    <!-- ==================== SEZIONE 1: CERCA VIAGGIO ==================== -->
+    <section id="page-cerca" class="page-section space-y-6">
+      
+      <!-- BANNER AVVISO URGENTE -->
+      <div id="banner-urgente"></div>
+
+      <!-- BOX RICERCA STILE TRENITALIA -->
+      <div class="bg-white rounded-2xl shadow-md overflow-hidden border border-slate-200">
+        <div class="bg-ti-red text-white px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+          <!-- SELETTORE SOLO ANDATA / ANDATA E RITORNO -->
+          <div class="flex items-center gap-2 bg-black/20 p-1 rounded-full">
+            <button type="button" id="btn-tipo-andata" onclick="impostaTipoViaggio('andata')"
+              class="px-3.5 py-1 rounded-full text-xs font-bold bg-white text-ti-red shadow-sm transition">
+              Solo Andata
+            </button>
+            <button type="button" id="btn-tipo-ar" onclick="impostaTipoViaggio('ar')"
+              class="px-3.5 py-1 rounded-full text-xs font-bold text-white hover:bg-white/10 transition">
+              Andata e Ritorno
+            </button>
+          </div>
+          <span class="text-xs opacity-90">Acquista un biglietto</span>
+        </div>
+
+        <div class="p-6">
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+            <div class="md:col-span-3">
+              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Da (Stazione di Partenza)</label>
+              <select id="ricerca-partenza" class="w-full border-2 border-slate-200 focus:border-ti-red outline-none rounded-xl p-3 bg-white font-semibold text-slate-800"></select>
+            </div>
+
+            <div class="md:col-span-1 flex justify-center pb-2">
+              <button onclick="invertiStazioni()" title="Inverti stazioni" class="w-10 h-10 rounded-full border border-slate-300 hover:bg-slate-100 flex items-center justify-center text-ti-red font-bold transition">
+                ⇄
+              </button>
+            </div>
+
+            <div class="md:col-span-3">
+              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">A (Stazione di Arrivo)</label>
+              <select id="ricerca-arrivo" class="w-full border-2 border-slate-200 focus:border-ti-red outline-none rounded-xl p-3 bg-white font-semibold text-slate-800"></select>
+            </div>
+
+            <div class="md:col-span-2">
+              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Data Andata</label>
+              <input type="date" id="ricerca-data" class="w-full border-2 border-slate-200 focus:border-ti-red outline-none rounded-xl p-3 bg-white font-semibold text-slate-800" />
+            </div>
+
+            <div class="md:col-span-3" id="box-data-ritorno" style="display: none;">
+              <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Data Ritorno</label>
+              <input type="date" id="ricerca-data-ritorno" class="w-full border-2 border-slate-200 focus:border-ti-red outline-none rounded-xl p-3 bg-white font-semibold text-slate-800" />
+            </div>
+          </div>
+
+          <div class="mt-5 flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-slate-100">
+            <button onclick="resetRicercaOggi()" class="text-xs font-bold text-slate-500 hover:text-ti-red underline">
+              Mostra tutte le partenze da oggi in poi
+            </button>
+            <button onclick="cercaTreni()" class="bg-ti-red hover:bg-ti-red-dark text-white font-bold px-8 py-3 rounded-full shadow-md transition tracking-wide uppercase text-sm">
+              Cerca
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- RISULTATI SOLUZIONI DI VIAGGIO -->
+      <div class="space-y-3">
+        <div class="flex justify-between items-center px-1">
+          <h2 class="text-lg font-extrabold text-slate-800" id="titolo-ricerca">Soluzioni di viaggio disponibili (Oggi e successivi)</h2>
+          <span class="text-xs text-slate-500" id="contatore-risultati"></span>
+        </div>
+        <div id="lista-treni-ricerca" class="space-y-3"></div>
+      </div>
+    </section>
+
+    <!-- ==================== SEZIONE 2: I MIEI VIAGGI ==================== -->
+    <section id="page-viaggi" class="page-section hidden space-y-6">
+      <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-slate-200">
+        <div class="flex flex-wrap justify-between items-center gap-3 border-b border-slate-200 pb-4 mb-6">
+          <div>
+            <h1 class="text-2xl font-black text-slate-800">I miei Viaggi</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Titoli di viaggio prenotati e salvati nella memoria locale di questo dispositivo.</p>
+          </div>
+          <button onclick="naviga('cerca')" class="bg-ti-red hover:bg-ti-red-dark text-white text-xs font-bold px-4 py-2.5 rounded-full">
+            + Acquista nuovo biglietto
+          </button>
+        </div>
+
+        <div id="lista-miei-biglietti" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </div>
+    </section>
+
+    <!-- ==================== SEZIONE 3: TABELLONE TRENI (SOLO CONSULTAZIONE) ==================== -->
+    <section id="page-tabellone" class="page-section hidden space-y-6">
+      <div class="bg-[#161B22] text-white p-6 rounded-2xl shadow-lg border border-slate-800">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 border-b border-slate-800 pb-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              <h1 class="text-xl sm:text-2xl font-black tracking-wide text-white uppercase">Tabellone Orario Treni Programmati</h1>
+            </div>
+            <p class="text-xs text-slate-400 mt-1">Informazioni ufficiali su categorie, numerazione e stato circolazione</p>
+          </div>
+          <button onclick="caricaDatabase()" class="bg-slate-800 hover:bg-slate-700 text-xs font-bold px-4 py-2 rounded-lg border border-slate-700">
+            🔄 Aggiorna Dati
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-700 text-[11px] uppercase tracking-wider text-slate-400 bg-slate-900/50">
+                <th class="py-3 px-3">Data</th>
+                <th class="py-3 px-3">Cat.</th>
+                <th class="py-3 px-3">Numero</th>
+                <th class="py-3 px-3">Partenza</th>
+                <th class="py-3 px-3">Arrivo</th>
+                <th class="py-3 px-3">Orario</th>
+                <th class="py-3 px-3">Stato Circolazione</th>
+              </tr>
+            </thead>
+            <tbody id="tabellone-tbody" class="divide-y divide-slate-800 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SEZIONE 4: INFOMOBILITÀ ==================== -->
+    <section id="page-infomobilita" class="page-section hidden space-y-6">
+      <div class="bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-slate-200">
+        <div class="border-b border-slate-200 pb-4 mb-6">
+          <h1 class="text-2xl font-black text-slate-800">Infomobilità</h1>
+          <p class="text-xs text-slate-500 mt-0.5">Notizie sulla circolazione ferroviaria, lavori programmati e avvisi ai viaggiatori.</p>
+        </div>
+        <div id="lista-infomobilita" class="space-y-4"></div>
+      </div>
+    </section>
+
+    <!-- ==================== SEZIONE 5: VERIFICA PNR ==================== -->
+    <section id="page-verifica" class="page-section hidden space-y-6">
+      <div class="max-w-xl mx-auto bg-white p-8 rounded-2xl shadow-sm border border-slate-200">
+        <h1 class="text-2xl font-black text-slate-800 mb-1">Gestisci Biglietto / Verifica PNR</h1>
+        <p class="text-xs text-slate-500 mb-6">Inserisci il codice PNR di 6 caratteri riportato sul titolo di viaggio per verificarne la regolarità.</p>
+        <div class="flex gap-2 mb-6">
+          <input type="text" id="input-verifica-pnr" maxlength="6" placeholder="ES. X9A4K2" class="w-full border-2 border-slate-200 focus:border-ti-red outline-none rounded-xl p-3 uppercase font-mono text-lg tracking-widest" />
+          <button onclick="verificaPNR()" class="bg-ti-red hover:bg-ti-red-dark text-white font-bold px-6 rounded-xl uppercase text-sm">Cerca</button>
+        </div>
+        <div id="risultato-verifica-pnr"></div>
+      </div>
+    </section>
+
+    <!-- ==================== SEZIONE TAP & TAP (PASSEGGERI - QR TRENO + SCANNER + GPS) ==================== -->
+    <section id="page-taptap" class="page-section hidden space-y-6">
+      <div class="max-w-lg mx-auto bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-slate-200">
+        <div class="flex items-center gap-2 mb-1">
+          <span class="bg-[#00685E] text-white text-xs font-black px-2.5 py-1 rounded-lg">TAP & TAP</span>
+          <h1 class="text-xl font-black text-slate-800">Convalida Corsa con QR Treno</h1>
+        </div>
+        <p class="text-xs text-slate-500 mb-4">
+          Scansiona il QR Code specifico del treno quando sali (1° Tap) e quando scendi (2° Tap). Verrà registrata anche la tua posizione GPS.
+        </p>
+
+        <!-- Scanner QR interno per inquadrare il QR del treno -->
+        <div class="space-y-2 mb-4">
+          <div class="flex gap-2">
+            <button type="button" onclick="avviaScannerTapQR()" class="flex-1 bg-slate-900 hover:bg-black text-white text-xs font-bold py-2.5 rounded-xl">
+              📷 Scansiona QR del Treno
+            </button>
+            <button type="button" onclick="fermaScannerTapQR()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold px-4 py-2.5 rounded-xl">
+              Stop
+            </button>
+          </div>
+          <div id="qr-tap-reader" class="w-full rounded-xl overflow-hidden border border-slate-200"></div>
+        </div>
+
+        <!-- Riquadro Treno convalidato da QR -->
+        <div id="tap-treno-box" class="bg-slate-50 border-2 border-[#00685E]/30 rounded-xl p-4 mb-4">
+          <div class="text-[10px] font-black uppercase text-[#00685E] tracking-wider mb-1">Treno associato al QR Code</div>
+          <div id="tap-treno-info" class="text-sm font-black text-slate-800">
+            Nessun QR treno scansionato
+          </div>
+          <p id="tap-treno-avviso" class="text-[11px] text-amber-700 font-semibold mt-1">
+            Scansiona il QR Code del treno con la fotocamera qui sopra oppure apri il link del QR.
+          </p>
+        </div>
+
+        <div class="space-y-4">
+          <div>
+            <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Nome e Cognome Passeggero *</label>
+            <input type="text" id="tap-passeggero" placeholder="Es. Mario Rossi" class="w-full border-2 border-slate-200 focus:border-[#00685E] outline-none rounded-xl p-3 font-semibold" />
+          </div>
+
+          <button id="btn-registra-tap" onclick="inviaTapPasseggero()" class="w-full bg-[#00685E] hover:opacity-90 text-white font-black py-3.5 rounded-full shadow-md uppercase tracking-wide text-sm">
+            📍 Registra TAP + Posizione
+          </button>
+        </div>
+
+        <div id="esito-tap-passeggero" class="mt-5"></div>
+      </div>
+    </section>
+
+    <!-- ==================== SEZIONE CONTROLLORE (VERIFICA QR) ==================== -->
+    <section id="page-controllore" class="page-section hidden space-y-6">
+      <div id="controllore-login-box" class="max-w-md mx-auto bg-white p-8 rounded-2xl shadow-sm border border-slate-200">
+        <h2 class="text-xl font-black mb-1 text-center">Accesso Controllore di Bordo</h2>
+        <p class="text-xs text-slate-500 text-center mb-6">Inserisci la password operativa per abilitare la verifica titoli di viaggio</p>
+        <input type="password" id="controllore-password-input" placeholder="Password Operativa" class="w-full border-2 border-slate-200 rounded-xl p-3 mb-4" />
+        <button onclick="loginControllore()" class="w-full bg-[#00685E] hover:opacity-90 text-white font-bold py-3 rounded-xl">Entra in Servizio</button>
+      </div>
+
+      <div id="controllore-dashboard" class="hidden max-w-xl mx-auto bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-5">
+        <div class="flex justify-between items-center border-b pb-3">
+          <div>
+            <h2 class="text-lg font-black text-slate-800">👮 Verifica Titoli di Viaggio</h2>
+            <p class="text-xs text-slate-500">Inquadra il QR Code sul PDF del passeggero oppure inserisci il PNR</p>
+          </div>
+          <button onclick="caricaDatabase()" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg font-bold">🔄 Sync</button>
+        </div>
+
+        <!-- CAMERA SCANNER -->
+        <div class="space-y-2">
+          <div class="flex gap-2">
+            <button onclick="avviaScannerQR()" class="flex-1 bg-slate-900 hover:bg-black text-white text-xs font-bold py-2.5 rounded-xl">
+              📷 Attiva Fotocamera QR
+            </button>
+            <button onclick="fermaScannerQR()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold px-4 py-2.5 rounded-xl">
+              Stop
+            </button>
+          </div>
+          <div id="qr-reader" class="w-full rounded-xl overflow-hidden border border-slate-200"></div>
+        </div>
+
+        <!-- RICERCA MANUALE PNR -->
+        <div class="flex gap-2 pt-2 border-t">
+          <input type="text" id="controllore-pnr-input" maxlength="6" placeholder="Codice PNR (6 caratteri)" class="flex-grow border-2 border-slate-200 rounded-xl p-2.5 uppercase font-mono font-bold" />
+          <button onclick="verificaBigliettoControllore(document.getElementById('controllore-pnr-input').value)" class="bg-ti-red text-white font-bold px-5 rounded-xl text-xs uppercase">
+            Verifica
+          </button>
+        </div>
+
+        <div id="risultato-controllore"></div>
+      </div>
+    </section>
+
+    <!-- ==================== SEZIONE 6: AREA ADMIN (2 SEZIONI DEDICATE) ==================== -->
+    <section id="page-admin" class="page-section hidden space-y-6">
+      
+      <!-- LOGIN -->
+      <div id="admin-login-box" class="max-w-md mx-auto bg-white p-8 rounded-2xl shadow-sm border border-slate-200 mt-6">
+        <h2 class="text-xl font-black mb-1 text-center">Accesso Sala Operativa</h2>
+        <p class="text-xs text-slate-500 text-center mb-6">Area riservata al personale autorizzato Ferrovie di Feudalia</p>
+        <input type="password" id="admin-password-input" placeholder="Password Amministratore" class="w-full border-2 border-slate-200 rounded-xl p-3 mb-4" />
+        <button onclick="loginAdmin()" class="w-full bg-slate-900 hover:bg-black text-white font-bold py-3 rounded-xl">Accedi</button>
+      </div>
+
+      <!-- DASHBOARD ADMIN -->
+      <div id="admin-dashboard" class="hidden space-y-6">
+        <div class="flex flex-wrap justify-between items-center bg-slate-900 text-white p-4 rounded-xl gap-3">
+          <span class="font-bold text-sm">⚙️ Sala Operativa — Ferrovie di Feudalia</span>
+          <div class="flex items-center gap-2">
+            <button id="admin-tab-biglietti" onclick="switchAdminTab('biglietti')" class="bg-[#00685E] text-white text-xs font-bold px-3.5 py-2 rounded-lg transition">
+              💳 Biglietti & Tap
+            </button>
+            <button id="admin-tab-traffico" onclick="switchAdminTab('traffico')" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition">
+              🚦 Traffico Ferroviario
+            </button>
+            <button onclick="logoutAdmin()" class="text-xs bg-ti-red px-3 py-2 rounded-lg font-bold ml-1">Disconnetti</button>
+          </div>
+        </div>
+
+        <!-- SOTTOSEZIONE A: BIGLIETTI & TAP -->
+        <div id="admin-panel-biglietti" class="space-y-6">
+          <!-- APPROVAZIONE PAGAMENTI E BIGLIETTI -->
+          <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <div class="flex justify-between items-center border-b pb-2 mb-3">
+              <h3 class="font-bold text-base">💳 Richieste Biglietti & Pagamenti (Dai l'OK per sbloccare il PDF)</h3>
+              <button onclick="caricaDatabase()" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1 rounded-lg font-bold">🔄 Aggiorna</button>
+            </div>
+            <div id="admin-lista-biglietti" class="space-y-2 text-xs"></div>
+          </div>
+
+          <!-- GENERATORE QR DEDICATO PER SINGOLO TRENO + MONITORAGGIO TAP & TAP -->
+          <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <div class="flex flex-wrap justify-between items-center border-b pb-2 mb-3 gap-2">
+              <h3 class="font-bold text-base">📲 QR Univoco per Treno & Registro Tap (1° Tap / 2° Tap + Posizione)</h3>
+              <div class="flex gap-2">
+                <button onclick="caricaDatabase()" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1 rounded-lg font-bold">🔄 Aggiorna</button>
+                <button onclick="svuotaTaps()" class="text-xs bg-red-100 text-ti-red px-3 py-1 rounded-lg font-bold">Svuota registro</button>
+              </div>
+            </div>
+
+            <!-- Generatore QR dedicato per ogni treno -->
+            <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 mb-4 flex flex-col sm:flex-row items-center gap-4">
+              <div class="flex-grow space-y-2 w-full">
+                <label class="block text-[11px] font-bold uppercase text-slate-600">Seleziona Treno per generare il suo QR Code univoco</label>
+                <div class="flex flex-wrap gap-2">
+                  <select id="admin-qr-treno" onchange="generaQRTreno()" class="flex-grow border rounded-lg p-2 text-xs font-bold bg-white"></select>
+                  <button type="button" onclick="generaQRTreno()" class="bg-[#00685E] text-white px-3 py-2 rounded-lg text-xs font-bold">Genera QR</button>
+                  <button type="button" onclick="scaricaQRTrenoPNG()" class="bg-slate-800 hover:bg-black text-white px-3 py-2 rounded-lg text-xs font-bold">⬇ PNG</button>
+                </div>
+                <p id="admin-qr-url" class="text-[10px] text-slate-500 break-all font-mono"></p>
+              </div>
+              <canvas id="qr-treno-canvas" class="border bg-white p-2 rounded-xl"></canvas>
+            </div>
+
+            <!-- Riepilogo chi ha fatto solo il 1° Tap -->
+            <div id="admin-riepilogo-tap-aperti" class="mb-4"></div>
+
+            <!-- Elenco cronologico di ogni singolo Tap con treno e posizione GPS -->
+            <div id="admin-lista-taps" class="space-y-2 text-xs max-h-96 overflow-y-auto"></div>
+          </div>
+        </div>
+
+        <!-- SOTTOSEZIONE B: TRAFFICO FERROVIARIO -->
+        <div id="admin-panel-traffico" class="hidden space-y-6">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- 1. STAZIONI -->
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+              <h3 class="font-bold text-base mb-3 border-b pb-2">1. Stazioni e Fermate</h3>
+              <div class="flex gap-2 mb-4">
+                <input type="text" id="nuova-stazione" placeholder="Nome stazione..." class="flex-grow border rounded-xl p-2.5 text-sm" />
+                <button onclick="aggiungiStazione()" class="bg-[#00685E] hover:opacity-90 text-white font-bold px-4 rounded-xl text-sm">Aggiungi</button>
+              </div>
+              <div id="admin-lista-stazioni" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <!-- 2. LOGO -->
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+              <h3 class="font-bold text-base mb-3 border-b pb-2">2. Logo Ufficiale Feudalia</h3>
+              <p class="text-xs text-slate-500 mb-3">Carica l'immagine del logo: verrà mostrata nell'intestazione e stampata su tutti i biglietti PDF.</p>
+              <input type="file" id="upload-logo-input" accept="image/*" onchange="caricaLogoFile(event)" class="text-xs w-full border rounded-xl p-2.5 bg-slate-50" />
+            </div>
+          </div>
+
+          <!-- 3. AVVISI INFOMOBILITÀ -->
+          <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <h3 class="font-bold text-base mb-3 border-b pb-2">3. Comunicato Infomobilità</h3>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+              <input type="text" id="avviso-titolo" placeholder="Titolo comunicato..." class="border rounded-xl p-2.5 text-sm" />
+              <select id="avviso-livello" class="border rounded-xl p-2.5 text-sm bg-slate-50">
+                <option value="Info">Info Circolazione (Blu)</option>
+                <option value="Allerta">Allerta / Ritardi (Giallo)</option>
+                <option value="Urgente">Urgente / Interruzione (Rosso)</option>
+              </select>
+              <button onclick="aggiungiAvviso()" class="bg-slate-800 hover:bg-black text-white font-bold py-2.5 rounded-xl text-sm">Pubblica Avviso</button>
+            </div>
+            <textarea id="avviso-testo" rows="2" placeholder="Testo dell'avviso ai viaggiatori..." class="w-full border rounded-xl p-2.5 text-sm mb-4"></textarea>
+            <div id="admin-lista-avvisi" class="space-y-2 text-sm"></div>
+          </div>
+
+          <!-- 4. PROGRAMMAZIONE TRENI -->
+          <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+            <h3 class="font-bold text-base mb-3 border-b pb-2">4. Inserisci Nuova Corsa Treno</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mb-4 text-sm">
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Categoria Treno *</label>
+                <select id="treno-categoria" class="w-full border rounded-xl p-2.5 bg-slate-50 font-bold">
+                  <option value="R">R — Regionale</option>
+                  <option value="RV">RV — Regionale Veloce</option>
+                  <option value="IC">IC — Intercity</option>
+                  <option value="ICN">ICN — Intercity Notte</option>
+                  <option value="EC">EC — EuroCity</option>
+                  <option value="AV">AV — Alta Velocità</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Numero Treno *</label>
+                <input type="text" id="treno-numero" placeholder="Es. 2418" class="w-full border rounded-xl p-2.5" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Data Viaggio *</label>
+                <input type="date" id="treno-data" class="w-full border rounded-xl p-2.5" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Stazione Partenza *</label>
+                <select id="treno-partenza" class="w-full border rounded-xl p-2.5 bg-slate-50"></select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Stazione Arrivo *</label>
+                <select id="treno-arrivo" class="w-full border rounded-xl p-2.5 bg-slate-50"></select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Tariffa Base (€) *</label>
+                <input type="number" step="0.10" id="treno-prezzo" placeholder="Es. 5.80" class="w-full border rounded-xl p-2.5" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Orario Partenza *</label>
+                <input type="time" id="treno-ora-p" class="w-full border rounded-xl p-2.5" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Orario Arrivo *</label>
+                <input type="time" id="treno-ora-a" class="w-full border rounded-xl p-2.5" />
+              </div>
+            </div>
+            <button onclick="aggiungiTreno()" class="bg-ti-red hover:bg-ti-red-dark text-white font-bold px-6 py-2.5 rounded-full shadow text-sm">
+              + Pubblica Treno
+            </button>
+
+            <h4 class="font-bold text-sm mt-6 mb-3 border-t pt-4">Treni in Orario (Modifica Stato / Ritardo o Elimina)</h4>
+            <div id="admin-lista-treni" class="space-y-2"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="bg-[#1F242B] text-slate-400 text-xs py-6 mt-12 border-t border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row justify-between items-center gap-3">
+      <span>© Ferrovie dello Stato di Feudalia — Tutti i diritti riservati</span>
+      <div class="flex flex-wrap gap-4">
+        <button onclick="naviga('cerca')" class="hover:text-white">Cerca Viaggio</button>
+        <button onclick="naviga('viaggi')" class="hover:text-white">I miei Viaggi</button>
+        <button onclick="naviga('tabellone')" class="hover:text-white">Tabellone</button>
+        <button onclick="naviga('infomobilita')" class="hover:text-white">Infomobilità</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- MODALE ACQUISTO -->
+  <div id="modale-acquisto" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border-t-4 border-ti-red">
+      <h3 class="text-lg font-black mb-1">Dati Passeggero e Pagamento</h3>
+      <p id="modale-dettagli" class="text-xs text-slate-600 bg-slate-100 p-3 rounded-xl mb-4 leading-relaxed"></p>
+
+      <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Nome e Cognome del Viaggiatore *</label>
+      <input type="text" id="nome-passeggero" placeholder="Es. Mario Rossi" class="w-full border-2 border-slate-200 focus:border-ti-red outline-none rounded-xl p-3 mb-4" />
+
+      <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Modalità di Pagamento *</label>
+      <select id="metodo-pagamento" class="w-full border-2 border-slate-200 focus:border-ti-red outline-none rounded-xl p-3 mb-2 bg-white text-sm font-semibold">
+        <option value="attesa">💳 Paga ora (attesa approvazione Sala Operativa per PDF)</option>
+        <option value="bordo">🚆 Paga a bordo del treno al Controllore</option>
+      </select>
+      <p class="text-[11px] text-slate-500 mb-4">
+        Dopo l'invio, il biglietto apparirà in <strong>I miei Viaggi</strong>. Il PDF sarà scaricabile non appena il pagamento verrà convalidato.
+      </p>
+
+      <div class="flex justify-end gap-2">
+        <button onclick="chiudiModale()" class="px-4 py-2 rounded-full border text-sm font-semibold">Annulla</button>
+        <button onclick="confermaAcquisto()" class="px-5 py-2 rounded-full bg-[#00685E] hover:opacity-90 text-white text-sm font-bold shadow">
+          Invia Richiesta Biglietto
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="qr-canvas" class="hidden"></canvas>
+
+  <script>
+    // =========================================================================
+    // INCOLLA QUI SOTTO L'URL DELLA TUA APP WEB DI GOOGLE APPS SCRIPT
+    // =========================================================================
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzmuM_1qXFPQmJKD3mv-tYyYhZzsXBuP6vMfcFyAzKYl9qcw57HoPCLh2VAGzYdsSKGWg/exec";
+
+    const STORAGE_KEY_BIGLIETTI = "feudalia_miei_biglietti_v2";
+    let db = { stazioni: [], treni: [], avvisi: [], biglietti: [], taps: [], logoBase64: "" };
+    let html5QrCode = null;
+    let tapQrScanner = null;
+    let mieiBigliettiLocali = JSON.parse(localStorage.getItem(STORAGE_KEY_BIGLIETTI) || "[]");
+    let adminPassword = "";
+    let trenoSelezionato = null;
+    let trenoRitornoSelezionato = null;
+    let tipoViaggio = "andata";
+    let faseSelezioneAR = "andata";
+
+    // Treno agganciato dal QR code scansionato per Tap & Tap
+    let tapTrenoCorrente = { id: "", label: "" };
+
+    // Orologio live
+    setInterval(() => {
+      const now = new Date();
+      document.getElementById("orologio-live").innerText = now.toLocaleDateString("it-IT") + " • " + now.toLocaleTimeString("it-IT");
+    }, 1000);
+
+    // Helper data odierna YYYY-MM-DD in ora locale
+    function getOggiISO() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+
+    document.getElementById("ricerca-data").value = getOggiISO();
+    document.getElementById("ricerca-data").min = getOggiISO();
+    document.getElementById("treno-data").value = getOggiISO();
+
+    function aggiornaBoxTrenoTap() {
+      const infoEl = document.getElementById("tap-treno-info");
+      const avvisoEl = document.getElementById("tap-treno-avviso");
+      const btnEl = document.getElementById("btn-registra-tap");
+
+      if (tapTrenoCorrente.id || tapTrenoCorrente.label) {
+        infoEl.innerText = tapTrenoCorrente.label || `Treno ID ${tapTrenoCorrente.id}`;
+        avvisoEl.innerText = "QR Code del treno riconosciuto. Inserisci il tuo nome e registra il Tap.";
+        avvisoEl.className = "text-[11px] text-[#00685E] font-bold mt-1";
+        btnEl.disabled = false;
+        btnEl.classList.remove("opacity-50", "cursor-not-allowed");
+      } else {
+        infoEl.innerText = "Nessun QR treno scansionato";
+        avvisoEl.innerText = "Scansiona prima il QR Code del treno con la fotocamera qui sopra oppure apri il link del QR.";
+        avvisoEl.className = "text-[11px] text-amber-700 font-semibold mt-1";
+        btnEl.disabled = true;
+        btnEl.classList.add("opacity-50", "cursor-not-allowed");
+      }
+    }
+
+    window.onload = async () => {
+      const params = new URLSearchParams(window.location.search);
+      const tapId = params.get("tapId");
+      const tapLabel = params.get("tap");
+      if (tapId || tapLabel) {
+        tapTrenoCorrente = {
+          id: tapId || "",
+          label: tapLabel ? decodeURIComponent(tapLabel) : ""
+        };
+      }
+      aggiornaBoxTrenoTap();
+
+      const nomeSalvato = localStorage.getItem("feudalia_nome_tap");
+      if (nomeSalvato) document.getElementById("tap-passeggero").value = nomeSalvato;
+
+      renderBigliettiLocali();
+      await caricaDatabase();
+
+      if (tapId || tapLabel) {
+        naviga("taptap");
+      }
+    };
+
+    // ==================== NAVIGAZIONE ====================
+    function naviga(pagina) {
+      if (pagina !== "taptap") fermaScannerTapQR();
+      if (pagina !== "controllore") fermaScannerQR();
+
+      document.querySelectorAll(".page-section").forEach(el => el.classList.add("hidden"));
+      document.getElementById("page-" + pagina).classList.remove("hidden");
+
+      document.querySelectorAll(".nav-btn").forEach(btn => {
+        if (btn.id === "nav-admin") {
+          btn.className = "nav-btn px-3 py-2 rounded-full text-xs font-bold border border-slate-300 text-slate-600 hover:bg-slate-800 hover:text-white transition";
+        } else if (btn.id === "nav-controllore") {
+          btn.className = "nav-btn px-3 py-2 rounded-full text-xs font-bold border border-emerald-600 text-emerald-700 hover:bg-emerald-700 hover:text-white transition";
+        } else {
+          btn.className = "nav-btn px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 transition flex items-center gap-1.5";
+        }
+      });
+
+      const activeBtn = document.getElementById("nav-" + pagina);
+      if (pagina === "admin") {
+        activeBtn.className = "nav-btn px-3 py-2 rounded-full text-xs font-bold bg-slate-900 text-white transition";
+      } else if (pagina === "controllore") {
+        activeBtn.className = "nav-btn px-3 py-2 rounded-full text-xs font-bold bg-[#00685E] text-white transition";
+      } else {
+        activeBtn.className = "nav-btn px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold bg-ti-red text-white shadow-sm transition flex items-center gap-1.5";
+      }
+
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function switchAdminTab(tab) {
+      const isBiglietti = tab === "biglietti";
+      document.getElementById("admin-panel-biglietti").classList.toggle("hidden", !isBiglietti);
+      document.getElementById("admin-panel-traffico").classList.toggle("hidden", isBiglietti);
+
+      document.getElementById("admin-tab-biglietti").className = isBiglietti
+        ? "bg-[#00685E] text-white text-xs font-bold px-3.5 py-2 rounded-lg transition"
+        : "bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition";
+
+      document.getElementById("admin-tab-traffico").className = !isBiglietti
+        ? "bg-ti-red text-white text-xs font-bold px-3.5 py-2 rounded-lg transition"
+        : "bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition";
+    }
+
+    function invertiStazioni() {
+      const p = document.getElementById("ricerca-partenza");
+      const a = document.getElementById("ricerca-arrivo");
+      const temp = p.value;
+      p.value = a.value;
+      a.value = temp;
+    }
+
+    // ==================== DATABASE GOOGLE SHEETS ====================
+    async function caricaDatabase() {
+      if (SCRIPT_URL.includes("INCOLLA_QUI")) {
+        alert("⚠️ Inserisci l'URL di Google Apps Script nel codice HTML prima di iniziare!");
+        return;
+      }
+      mostraLoader(true);
+      try {
+        const res = await fetch(SCRIPT_URL, { redirect: "follow" });
+        const data = await res.json();
+        db = {
+          stazioni: data.stazioni || [],
+          treni: data.treni || [],
+          avvisi: data.avvisi || [],
+          biglietti: data.biglietti || [],
+          taps: data.taps || [],
+          logoBase64: data.logoBase64 || ""
+        };
+        mieiBigliettiLocali = mieiBigliettiLocali.map(loc => {
+          const aggiornato = db.biglietti.find(rem => rem.pnr === loc.pnr);
+          return aggiornato ? aggiornato : loc;
+        });
+        localStorage.setItem(STORAGE_KEY_BIGLIETTI, JSON.stringify(mieiBigliettiLocali));
+        renderBigliettiLocali();
+
+        if (db.logoBase64) {
+          const img = document.getElementById("navbar-logo");
+          img.src = db.logoBase64;
+          img.style.display = "block";
+        }
+        aggiornaInterfaccia();
+      } catch (err) {
+        console.error(err);
+        alert("Errore di connessione con il database Google Fogli.");
+      }
+      mostraLoader(false);
+    }
+
+    async function salvaDatabase() {
+      mostraLoader(true);
+      try {
+        const res = await fetch(SCRIPT_URL, {
+          method: "POST",
+          redirect: "follow",
+          body: JSON.stringify({
+            password: adminPassword,
+            dati: db
+          })
+        });
+        const risultato = await res.json();
+        if (risultato.errore) {
+          alert("❌ " + risultato.errore);
+          logoutAdmin();
+        } else {
+          aggiornaInterfaccia();
+        }
+      } catch (err) {
+        alert("Errore durante il salvataggio.");
+      }
+      mostraLoader(false);
+    }
+
+    function mostraLoader(stato) {
+      document.getElementById("loader").classList.toggle("hidden", !stato);
+    }
+
+    // ==================== LOGICA VENDIBILITÀ (< 5 MINUTI) ====================
+    function verificaVendibilita(treno) {
+      if (treno.stato === "Cancellato") {
+        return { vendibile: false, motivo: "Treno cancellato" };
+      }
+      const adesso = new Date();
+      const [anno, mese, giorno] = treno.dataViaggio.split("-").map(Number);
+      const [ore, minuti] = treno.oraP.split(":").map(Number);
+      const dataPartenza = new Date(anno, mese - 1, giorno, ore, minuti, 0);
+
+      const diffMinuti = (dataPartenza.getTime() - adesso.getTime()) / (1000 * 60);
+      if (diffMinuti < 5) {
+        return {
+          vendibile: false,
+          motivo: "Le soluzioni di viaggio non sono vendibili con anticipo inferiore ai 5 minuti"
+        };
+      }
+      return { vendibile: true, motivo: "" };
+    }
+
+    function calcolaDurata(oraP, oraA) {
+      const [h1, m1] = oraP.split(":").map(Number);
+      const [h2, m2] = oraA.split(":").map(Number);
+      let diff = (h2 * 60 + m2) - (h1 * 60 + m1);
+      if (diff < 0) diff += 24 * 60;
+      const ore = Math.floor(diff / 60);
+      const min = diff % 60;
+      return ore > 0 ? `${ore}h ${String(min).padStart(2, "0")}m` : `${min} min`;
+    }
+
+    function badgeCategoriaHTML(cat) {
+      const colori = {
+        "AV": "bg-red-700 text-white",
+        "IC": "bg-sky-700 text-white",
+        "ICN": "bg-indigo-900 text-white",
+        "EC": "bg-blue-800 text-white",
+        "RV": "bg-emerald-700 text-white",
+        "R": "bg-slate-700 text-white"
+      };
+      return `<span class="px-2 py-0.5 rounded text-xs font-black tracking-wider ${colori[cat] || 'bg-slate-700 text-white'}">${cat}</span>`;
+    }
+
+    // ==================== RICERCA VIAGGIO (SOLO ANDATA & A/R) ====================
+    function impostaTipoViaggio(tipo) {
+      tipoViaggio = tipo;
+      faseSelezioneAR = "andata";
+      trenoSelezionato = null;
+      trenoRitornoSelezionato = null;
+
+      const btnA = document.getElementById("btn-tipo-andata");
+      const btnAR = document.getElementById("btn-tipo-ar");
+      const boxRitorno = document.getElementById("box-data-ritorno");
+
+      if (tipo === "ar") {
+        btnAR.className = "px-3.5 py-1 rounded-full text-xs font-bold bg-white text-ti-red shadow-sm transition";
+        btnA.className = "px-3.5 py-1 rounded-full text-xs font-bold text-white hover:bg-white/10 transition";
+        boxRitorno.style.display = "block";
+        const dAndata = document.getElementById("ricerca-data").value || getOggiISO();
+        const inputRitorno = document.getElementById("ricerca-data-ritorno");
+        inputRitorno.min = dAndata;
+        if (!inputRitorno.value || inputRitorno.value < dAndata) {
+          inputRitorno.value = dAndata;
+        }
+      } else {
+        btnA.className = "px-3.5 py-1 rounded-full text-xs font-bold bg-white text-ti-red shadow-sm transition";
+        btnAR.className = "px-3.5 py-1 rounded-full text-xs font-bold text-white hover:bg-white/10 transition";
+        boxRitorno.style.display = "none";
+      }
+      cercaTreni();
+    }
+
+    function getDataOraPartenza(treno) {
+      const [anno, mese, giorno] = treno.dataViaggio.split("-").map(Number);
+      const [ore, minuti] = treno.oraP.split(":").map(Number);
+      return new Date(anno, mese - 1, giorno, ore, minuti, 0);
+    }
+
+    function cercaTreni() {
+      faseSelezioneAR = "andata";
+      trenoSelezionato = null;
+      trenoRitornoSelezionato = null;
+
+      const p = document.getElementById("ricerca-partenza").value;
+      const a = document.getElementById("ricerca-arrivo").value;
+      const d = document.getElementById("ricerca-data").value;
+      const dRitorno = document.getElementById("ricerca-data-ritorno").value;
+      const adesso = new Date();
+
+      if (tipoViaggio === "ar" && (!p || !a)) {
+        document.getElementById("titolo-ricerca").innerText = "Seleziona stazione di partenza e di arrivo per Andata e Ritorno";
+        renderTreniRicerca([]);
+        return;
+      }
+
+      const filtrati = db.treni.filter(t => {
+        const dataPartenza = getDataOraPartenza(t);
+        if (dataPartenza.getTime() <= adesso.getTime()) return false;
+        if (d && t.dataViaggio !== d) return false;
+        if (p && t.partenza !== p) return false;
+        if (a && t.arrivo !== a) return false;
+        return true;
+      });
+
+      if (tipoViaggio === "ar") {
+        const esistonoRitorni = db.treni.some(t => {
+          const dataPartenza = getDataOraPartenza(t);
+          if (dataPartenza.getTime() <= adesso.getTime()) return false;
+          if (dRitorno && t.dataViaggio !== dRitorno) return false;
+          if (t.partenza !== a || t.arrivo !== p) return false;
+          return true;
+        });
+
+        if (filtrati.length === 0 || !esistonoRitorni) {
+          document.getElementById("titolo-ricerca").innerText = `Andata e Ritorno: ${p} ⇄ ${a}`;
+          renderTreniRicerca([], "Non ci sono soluzioni per questo viaggio.");
+          return;
+        }
+
+        document.getElementById("titolo-ricerca").innerText = `1/2 • Scegli il treno di ANDATA (${p} → ${a})`;
+      } else {
+        document.getElementById("titolo-ricerca").innerText = d
+          ? `Soluzioni per il ${formattaData(d)}`
+          : "Soluzioni di viaggio (Oggi e successivi)";
+      }
+
+      renderTreniRicerca(filtrati);
+    }
+
+    function mostraSoluzioniRitorno() {
+      faseSelezioneAR = "ritorno";
+      const pRitorno = trenoSelezionato.arrivo;
+      const aRitorno = trenoSelezionato.partenza;
+      const dRitorno = document.getElementById("ricerca-data-ritorno").value;
+      const adesso = new Date();
+
+      const [annoA, meseA, giornoA] = trenoSelezionato.dataViaggio.split("-").map(Number);
+      const [oreA, minA] = trenoSelezionato.oraA.split(":").map(Number);
+      const arrivoAndata = new Date(annoA, meseA - 1, giornoA, oreA, minA, 0);
+
+      const ritorni = db.treni.filter(t => {
+        const dataPartenza = getDataOraPartenza(t);
+        if (dataPartenza.getTime() <= adesso.getTime()) return false;
+        if (dataPartenza.getTime() <= arrivoAndata.getTime()) return false;
+        if (dRitorno && t.dataViaggio !== dRitorno) return false;
+        if (t.partenza !== pRitorno || t.arrivo !== aRitorno) return false;
+        return true;
+      });
+
+      document.getElementById("titolo-ricerca").innerHTML = `
+        <span>2/2 • Scegli il treno di RITORNO (${pRitorno} → ${aRitorno})</span>
+        <button onclick="cercaTreni()" class="ml-3 text-xs font-bold text-ti-red underline">← Cambia Andata</button>
+      `;
+
+      if (ritorni.length === 0) {
+        renderTreniRicerca([], "Non ci sono soluzioni per questo viaggio.");
+        return;
+      }
+
+      renderTreniRicerca(ritorni);
+    }
+
+    function resetRicercaOggi() {
+      document.getElementById("ricerca-partenza").value = "";
+      document.getElementById("ricerca-arrivo").value = "";
+      document.getElementById("ricerca-data").value = "";
+      document.getElementById("ricerca-data-ritorno").value = "";
+      cercaTreni();
+    }
+
+    function renderTreniRicerca(lista, messaggioVuoto = "Non ci sono soluzioni per questo viaggio.") {
+      const container = document.getElementById("lista-treni-ricerca");
+      document.getElementById("contatore-risultati").innerText = `${lista.length} soluzion${lista.length === 1 ? 'e' : 'i'}`;
+
+      if (lista.length === 0) {
+        container.innerHTML = `<div class="bg-white p-8 rounded-2xl text-center text-slate-600 font-semibold border border-slate-200">
+          ${messaggioVuoto}
+        </div>`;
+        return;
+      }
+
+      container.innerHTML = lista.map(t => {
+        const check = verificaVendibilita(t);
+        const disabilitato = !check.vendibile;
+        const badgeStato = t.stato === "In orario" ? "text-emerald-700 bg-emerald-50"
+          : t.stato === "Cancellato" ? "text-red-700 bg-red-50"
+          : "text-amber-700 bg-amber-50";
+
+        return `
+        <div class="rounded-2xl border p-5 transition flex flex-col md:flex-row justify-between items-start md:items-center gap-4 ${disabilitato ? 'bg-slate-100 border-slate-200 opacity-70' : 'bg-white border-slate-200 hover:shadow-md'}">
+          
+          <div class="flex-grow space-y-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-bold text-slate-600 bg-slate-200/80 px-2.5 py-0.5 rounded-full">${formattaData(t.dataViaggio)}</span>
+              ${badgeCategoriaHTML(t.categoria)}
+              <span class="text-xs font-bold text-slate-700">${t.numero}</span>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded ${badgeStato}">${t.stato}</span>
+            </div>
+
+            <div class="flex items-center gap-4 pt-1">
+              <div>
+                <div class="text-xl font-black ${disabilitato ? 'text-slate-500' : 'text-slate-900'}">${t.oraP}</div>
+                <div class="text-xs font-bold text-slate-600">${t.partenza}</div>
+              </div>
+
+              <div class="flex flex-col items-center px-2">
+                <span class="text-[10px] font-semibold text-slate-400">${calcolaDurata(t.oraP, t.oraA)}</span>
+                <div class="w-16 sm:w-24 h-[2px] bg-slate-300 relative my-1">
+                  <span class="absolute -top-1.5 right-0 text-[10px] text-slate-400">▶</span>
+                </div>
+                <span class="text-[10px] text-slate-400">Diretto</span>
+              </div>
+
+              <div>
+                <div class="text-xl font-black ${disabilitato ? 'text-slate-500' : 'text-slate-900'}">${t.oraA}</div>
+                <div class="text-xs font-bold text-slate-600">${t.arrivo}</div>
+              </div>
+            </div>
+
+            ${disabilitato ? `<p class="text-[11px] font-semibold text-slate-500 italic pt-1">⚠️ ${check.motivo}</p>` : ''}
+          </div>
+
+          <div class="flex md:flex-col items-center md:items-end justify-between w-full md:w-auto border-t md:border-t-0 pt-3 md:pt-0 gap-2">
+            <div class="text-right">
+              <span class="text-[10px] uppercase text-slate-400 block">A partire da</span>
+              <span class="text-2xl font-black ${disabilitato ? 'text-slate-400' : 'text-ti-red'}">€ ${Number(t.prezzo).toFixed(2)}</span>
+            </div>
+            <button ${disabilitato ? "disabled" : ""} onclick="apriAcquisto(${t.id})"
+              class="px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition ${disabilitato ? 'bg-slate-300 text-slate-500 cursor-not-allowed' : 'bg-ti-red hover:bg-ti-red-dark text-white shadow'}">
+              ${tipoViaggio === "ar" && faseSelezioneAR === "andata" ? "Scegli Andata" : "Scegli"}
+            </button>
+          </div>
+
+        </div>`;
+      }).join("");
+    }
+
+    // ==================== ACQUISTO & APPROVAZIONE ====================
+    function apriAcquisto(idTreno) {
+      const scelto = db.treni.find(t => t.id === idTreno);
+      if (!scelto) return;
+      const check = verificaVendibilita(scelto);
+      if (!check.vendibile) {
+        alert(check.motivo);
+        cercaTreni();
+        return;
+      }
+
+      if (tipoViaggio === "ar" && faseSelezioneAR === "andata") {
+        trenoSelezionato = scelto;
+        mostraSoluzioniRitorno();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+
+      if (tipoViaggio === "ar" && faseSelezioneAR === "ritorno") {
+        trenoRitornoSelezionato = scelto;
+        const totale = Number(trenoSelezionato.prezzo) + Number(trenoRitornoSelezionato.prezzo);
+        document.getElementById("modale-dettagli").innerHTML = `
+          <div class="mb-2 pb-2 border-b border-slate-200">
+            <span class="text-[10px] font-black uppercase bg-ti-red text-white px-2 py-0.5 rounded">ANDATA</span>
+            <strong>${trenoSelezionato.categoria} ${trenoSelezionato.numero}</strong> • ${trenoSelezionato.partenza} → ${trenoSelezionato.arrivo}<br>
+            Data: <strong>${formattaData(trenoSelezionato.dataViaggio)}</strong> • Ore <strong>${trenoSelezionato.oraP} - ${trenoSelezionato.oraA}</strong> (€ ${Number(trenoSelezionato.prezzo).toFixed(2)})
+          </div>
+          <div class="mb-2">
+            <span class="text-[10px] font-black uppercase bg-[#00685E] text-white px-2 py-0.5 rounded">RITORNO</span>
+            <strong>${trenoRitornoSelezionato.categoria} ${trenoRitornoSelezionato.numero}</strong> • ${trenoRitornoSelezionato.partenza} → ${trenoRitornoSelezionato.arrivo}<br>
+            Data: <strong>${formattaData(trenoRitornoSelezionato.dataViaggio)}</strong> • Ore <strong>${trenoRitornoSelezionato.oraP} - ${trenoRitornoSelezionato.oraA}</strong> (€ ${Number(trenoRitornoSelezionato.prezzo).toFixed(2)})
+          </div>
+          Totale (2 Biglietti): <strong class="text-ti-red text-sm">€ ${totale.toFixed(2)}</strong>
+        `;
+      } else {
+        trenoSelezionato = scelto;
+        trenoRitornoSelezionato = null;
+        document.getElementById("modale-dettagli").innerHTML = `
+          <strong>Treno ${trenoSelezionato.categoria} ${trenoSelezionato.numero}</strong><br>
+          Tratta: <strong>${trenoSelezionato.partenza} → ${trenoSelezionato.arrivo}</strong><br>
+          Data: <strong>${formattaData(trenoSelezionato.dataViaggio)}</strong> • Partenza: <strong>${trenoSelezionato.oraP}</strong><br>
+          Totale: <strong class="text-ti-red">€ ${Number(trenoSelezionato.prezzo).toFixed(2)}</strong>
+        `;
+      }
+
+      document.getElementById("modale-acquisto").classList.remove("hidden");
+    }
+
+    function chiudiModale() {
+      document.getElementById("modale-acquisto").classList.add("hidden");
+    }
+
+    function creaOggettoBiglietto(treno, passeggero, metodoPagamento) {
+      return {
+        pnr: Math.random().toString(36).substring(2, 8).toUpperCase(),
+        passeggero,
+        treno: `${treno.categoria} ${treno.numero}`,
+        partenza: treno.partenza,
+        arrivo: treno.arrivo,
+        oraP: treno.oraP,
+        oraA: treno.oraA,
+        dataViaggio: treno.dataViaggio,
+        prezzo: Number(treno.prezzo).toFixed(2),
+        metodoPagamento: metodoPagamento,
+        pagato: false,
+        obliterato: false,
+        emessoIl: new Date().toLocaleString("it-IT")
+      };
+    }
+
+    async function confermaAcquisto() {
+      const passeggero = document.getElementById("nome-passeggero").value.trim();
+      const metodo = document.getElementById("metodo-pagamento").value;
+      if (!passeggero) return alert("Inserisci il nome e cognome del viaggiatore.");
+
+      const nuoviBiglietti = [];
+      const bigliettoAndata = creaOggettoBiglietto(trenoSelezionato, passeggero, metodo);
+      nuoviBiglietti.push(bigliettoAndata);
+      db.biglietti.unshift(bigliettoAndata);
+      mieiBigliettiLocali.unshift(bigliettoAndata);
+
+      if (tipoViaggio === "ar" && trenoRitornoSelezionato) {
+        const bigliettoRitorno = creaOggettoBiglietto(trenoRitornoSelezionato, passeggero, metodo);
+        nuoviBiglietti.push(bigliettoRitorno);
+        db.biglietti.unshift(bigliettoRitorno);
+        mieiBigliettiLocali.unshift(bigliettoRitorno);
+      }
+
+      localStorage.setItem(STORAGE_KEY_BIGLIETTI, JSON.stringify(mieiBigliettiLocali));
+      renderBigliettiLocali();
+
+      document.getElementById("nome-passeggero").value = "";
+      chiudiModale();
+
+      mostraLoader(true);
+      try {
+        await fetch(SCRIPT_URL, {
+          method: "POST",
+          redirect: "follow",
+          body: JSON.stringify({
+            azione: "richiediBiglietto",
+            biglietti: nuoviBiglietti
+          })
+        });
+      } catch (e) {
+        alert("Errore nell'invio della prenotazione.");
+      }
+      mostraLoader(false);
+
+      alert(
+        metodo === "bordo"
+          ? "✅ Prenotazione registrata con PAGAMENTO A BORDO. Mostra il codice PNR al Controllore."
+          : "✅ Richiesta inviata! Effettua il pagamento: non appena la Sala Operativa darà l'OK, potrai scaricare il PDF in 'I miei Viaggi'."
+      );
+
+      cercaTreni();
+      naviga("viaggi");
+    }
+
+    function generaPDFBiglietto(b) {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: [85, 180] });
+
+      doc.setFillColor(250, 250, 252);
+      doc.rect(0, 0, 180, 85, "F");
+
+      doc.setFillColor(212, 0, 26);
+      doc.rect(0, 0, 180, 18, "F");
+
+      if (db.logoBase64) {
+        try { doc.addImage(db.logoBase64, "PNG", 5, 2, 14, 14); } catch (e) {}
+      }
+
+      doc.setTextColor(255, 255, 255);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(13);
+      doc.text("FERROVIE DELLO STATO DI FEUDALIA", db.logoBase64 ? 22 : 8, 10);
+      doc.setFontSize(7);
+      doc.setFont("helvetica", "normal");
+      doc.text("BIGLIETTO DIGITALE NOMINATIVO - VALIDO PER IL TRENO INDICATO", db.logoBase64 ? 22 : 8, 14.5);
+
+      doc.setFont("courier", "bold");
+      doc.setFontSize(12);
+      doc.text("PNR: " + b.pnr, 174, 11, { align: "right" });
+
+      doc.setTextColor(30, 41, 59);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      doc.text("STAZIONE DI PARTENZA", 8, 26);
+      doc.text("STAZIONE DI ARRIVO", 72, 26);
+
+      doc.setFontSize(12);
+      doc.text(b.partenza.toUpperCase(), 8, 32);
+      doc.text("→", 63, 32);
+      doc.text(b.arrivo.toUpperCase(), 72, 32);
+
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text("DATA", 8, 42);
+      doc.text("ORARIO", 42, 42);
+      doc.text("TRENO", 82, 42);
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFontSize(10);
+      doc.text(formattaData(b.dataViaggio), 8, 47);
+      doc.text(`${b.oraP} - ${b.oraA}`, 42, 47);
+      doc.text(b.treno, 82, 47);
+
+      doc.setFontSize(8);
+      doc.setTextColor(100, 116, 139);
+      doc.text("VIAGGIATORE", 8, 57);
+      doc.text("IMPORTO", 82, 57);
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFontSize(10);
+      doc.text(b.passeggero.toUpperCase(), 8, 62);
+      doc.setTextColor(212, 0, 26);
+      doc.text("EUR " + b.prezzo, 82, 62);
+
+      doc.setDrawColor(180, 180, 180);
+      doc.setLineDash([2, 2], 0);
+      doc.line(132, 20, 132, 75);
+
+      new QRious({
+        element: document.getElementById("qr-canvas"),
+        value: `FEUDALIA|PNR:${b.pnr}|${b.passeggero}|${b.treno}|${b.dataViaggio}`,
+        size: 200
+      });
+      doc.addImage(document.getElementById("qr-canvas").toDataURL("image/png"), "PNG", 139, 24, 34, 34);
+
+      doc.setFontSize(7);
+      doc.setTextColor(100, 116, 139);
+      doc.text("CODICE PNR", 156, 63, { align: "center" });
+      doc.setFont("courier", "bold");
+      doc.text(b.pnr, 156, 67, { align: "center" });
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(6.5);
+      doc.text(`Emesso il ${b.emessoIl} - Conservare ed esibire al personale di bordo.`, 8, 79);
+
+      doc.save(`Biglietto_Feudalia_${b.pnr}.pdf`);
+    }
+
+    function renderBigliettiLocali() {
+      const badge = document.getElementById("badge-viaggi");
+      if (mieiBigliettiLocali.length > 0) {
+        badge.innerText = mieiBigliettiLocali.length;
+        badge.classList.remove("hidden");
+      } else {
+        badge.classList.add("hidden");
+      }
+
+      document.getElementById("lista-miei-biglietti").innerHTML = mieiBigliettiLocali.map((b, idx) => {
+        const isPagato = b.pagato === true;
+        const isBordo = b.metodoPagamento === "bordo";
+        const headerBg = isPagato ? "bg-[#00685E]" : (isBordo ? "bg-amber-600" : "bg-slate-600");
+        const statoTesto = isPagato
+          ? "✅ PAGATO — PDF PRONTO"
+          : (isBordo ? "🚆 DA PAGARE A BORDO" : "⏳ IN ATTESA DI OK PAGAMENTO");
+
+        return `
+        <div class="border border-slate-200 rounded-2xl overflow-hidden shadow-sm bg-white flex flex-col justify-between">
+          <div class="${headerBg} text-white px-4 py-2 flex justify-between items-center text-xs">
+            <span class="font-bold">PNR: <span class="font-mono">${b.pnr}</span></span>
+            <span class="font-bold text-[10px]">${statoTesto}</span>
+          </div>
+          <div class="p-4 space-y-2">
+            <div class="text-base font-black text-slate-800">${b.partenza} → ${b.arrivo}</div>
+            <div class="text-xs text-slate-600">Treno <strong>${b.treno}</strong> • Data <strong>${formattaData(b.dataViaggio)}</strong> • Ore <strong>${b.oraP} - ${b.oraA}</strong></div>
+            <div class="text-xs text-slate-500">Passeggero: <strong>${b.passeggero}</strong> • Importo: <strong>€ ${b.prezzo}</strong></div>
+          </div>
+          <div class="bg-slate-50 px-4 py-2.5 border-t border-slate-100 flex justify-between items-center gap-2">
+            <button onclick="rimuoviBigliettoLocale('${b.pnr}')" class="text-[11px] text-slate-400 hover:text-red-600">Elimina</button>
+            ${
+              isPagato
+                ? `<button onclick='generaPDFBiglietto(mieiBigliettiLocali[${idx}])' class="bg-ti-red hover:bg-ti-red-dark text-white text-xs font-bold px-4 py-1.5 rounded-full">
+                    Scarica PDF
+                   </button>`
+                : `<button onclick="caricaDatabase()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-[11px] font-bold px-3 py-1.5 rounded-full">
+                    🔄 Controlla se approvato
+                   </button>`
+            }
+          </div>
+        </div>`;
+      }).join("") || `<p class="text-sm text-slate-400 col-span-2 py-6 text-center">Non hai ancora nessun viaggio salvato su questo dispositivo.</p>`;
+    }
+
+    function rimuoviBigliettoLocale(pnr) {
+      if (!confirm("Rimuovere questo biglietto dall'elenco su questo dispositivo?")) return;
+      mieiBigliettiLocali = mieiBigliettiLocali.filter(b => b.pnr !== pnr);
+      localStorage.setItem(STORAGE_KEY_BIGLIETTI, JSON.stringify(mieiBigliettiLocali));
+      renderBigliettiLocali();
+    }
+
+    // ==================== FUNZIONI ADMIN ====================
+    function loginAdmin() {
+      const pwd = document.getElementById("admin-password-input").value;
+      if (!pwd) return alert("Inserisci la password");
+      adminPassword = pwd;
+      document.getElementById("admin-login-box").classList.add("hidden");
+      document.getElementById("admin-dashboard").classList.remove("hidden");
+    }
+
+    function logoutAdmin() {
+      adminPassword = "";
+      document.getElementById("admin-password-input").value = "";
+      document.getElementById("admin-login-box").classList.remove("hidden");
+      document.getElementById("admin-dashboard").classList.add("hidden");
+    }
+
+    function caricaLogoFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = async function() {
+          const canvas = document.createElement("canvas");
+          const maxH = 120;
+          const scale = maxH / img.height;
+          canvas.width = img.width * scale;
+          canvas.height = maxH;
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          db.logoBase64 = canvas.toDataURL("image/png");
+          document.getElementById("navbar-logo").src = db.logoBase64;
+          document.getElementById("navbar-logo").style.display = "block";
+          await salvaDatabase();
+          alert("✅ Logo aggiornato!");
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function aggiungiStazione() {
+      const input = document.getElementById("nuova-stazione");
+      const nome = input.value.trim();
+      if (!nome || db.stazioni.includes(nome)) return;
+      db.stazioni.push(nome);
+      db.stazioni.sort();
+      input.value = "";
+      await salvaDatabase();
+    }
+
+    async function eliminaStazione(nome) {
+      db.stazioni = db.stazioni.filter(s => s !== nome);
+      await salvaDatabase();
+    }
+
+    async function aggiungiAvviso() {
+      const titolo = document.getElementById("avviso-titolo").value.trim();
+      const testo = document.getElementById("avviso-testo").value.trim();
+      const livello = document.getElementById("avviso-livello").value;
+      if (!titolo || !testo) return alert("Compila titolo e testo.");
+      const dataOra = new Date().toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+      db.avvisi.unshift({ id: Date.now(), titolo, testo, livello, dataOra });
+      document.getElementById("avviso-titolo").value = "";
+      document.getElementById("avviso-testo").value = "";
+      await salvaDatabase();
+    }
+
+    async function eliminaAvviso(id) {
+      db.avvisi = db.avvisi.filter(a => a.id !== id);
+      await salvaDatabase();
+    }
+
+    async function aggiungiTreno() {
+      const categoria = document.getElementById("treno-categoria").value;
+      const numero = document.getElementById("treno-numero").value.trim();
+      const dataViaggio = document.getElementById("treno-data").value;
+      const partenza = document.getElementById("treno-partenza").value;
+      const arrivo = document.getElementById("treno-arrivo").value;
+      const oraP = document.getElementById("treno-ora-p").value;
+      const oraA = document.getElementById("treno-ora-a").value;
+      const prezzo = parseFloat(document.getElementById("treno-prezzo").value);
+      
+      if (!numero || !dataViaggio || !partenza || !arrivo || !oraP || !oraA || isNaN(prezzo)) {
+        return alert("Compila tutti i campi obbligatori!");
+      }
+      if (partenza === arrivo) return alert("Partenza e arrivo devono essere diversi.");
+
+      db.treni.push({
+        id: Date.now(),
+        categoria, numero, dataViaggio, partenza, arrivo,
+        oraP, oraA, prezzo, stato: "In orario"
+      });
+      db.treni.sort((a, b) => (a.dataViaggio + a.oraP).localeCompare(b.dataViaggio + b.oraP));
+      await salvaDatabase();
+      alert("✅ Corsa pubblicata!");
+    }
+
+    async function cambiaStatoTreno(id, nuovoStato) {
+      const t = db.treni.find(x => x.id === id);
+      if (t) {
+        t.stato = nuovoStato;
+        await salvaDatabase();
+      }
+    }
+
+    async function impostaRitardoCustom(id) {
+      const input = document.getElementById("ritardo-min-" + id);
+      const minuti = parseInt(input.value, 10);
+      if (isNaN(minuti) || minuti <= 0) {
+        return alert("Inserisci un numero di minuti valido (es. 15)");
+      }
+      await cambiaStatoTreno(id, `Ritardo ${minuti} min`);
+    }
+
+    async function eliminaTreno(id) {
+      db.treni = db.treni.filter(t => t.id !== id);
+      await salvaDatabase();
+    }
+
+    // ==================== ADMIN: APPROVAZIONE PAGAMENTI ====================
+    async function approvaPagamentoBiglietto(pnr) {
+      const b = db.biglietti.find(x => x.pnr === pnr);
+      if (!b) return;
+      b.pagato = true;
+      await salvaDatabase();
+    }
+
+    async function revocaPagamentoBiglietto(pnr) {
+      const b = db.biglietti.find(x => x.pnr === pnr);
+      if (!b) return;
+      b.pagato = false;
+      await salvaDatabase();
+    }
+
+    async function eliminaBigliettoAdmin(pnr) {
+      if (!confirm("Eliminare definitivamente questo biglietto dal database?")) return;
+      db.biglietti = db.biglietti.filter(x => x.pnr !== pnr);
+      await salvaDatabase();
+    }
+
+    // ==================== TAP & TAP SU TRENO CON SCANNER QR + GPS ====================
+    function avviaScannerTapQR() {
+      if (tapQrScanner) return;
+      tapQrScanner = new Html5Qrcode("qr-tap-reader");
+      tapQrScanner.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 230, height: 230 } },
+        (decodedText) => {
+          applicaPayloadTapQR(decodedText);
+          fermaScannerTapQR();
+        },
+        () => {}
+      ).catch(err => alert("Impossibile avviare la fotocamera: " + err));
+    }
+
+    function fermaScannerTapQR() {
+      if (!tapQrScanner) return;
+      tapQrScanner.stop().then(() => {
+        tapQrScanner.clear();
+        tapQrScanner = null;
+      }).catch(() => { tapQrScanner = null; });
+    }
+
+    function applicaPayloadTapQR(rawText) {
+      const testo = (rawText || "").trim();
+      if (!testo) return;
+      try {
+        const url = new URL(testo);
+        const tapId = url.searchParams.get("tapId") || "";
+        const tapLabel = url.searchParams.get("tap") || "";
+        if (tapId || tapLabel) {
+          let labelRisolta = tapLabel ? decodeURIComponent(tapLabel) : "";
+          if (tapId && !labelRisolta) {
+            const match = db.treni.find(t => String(t.id) === String(tapId));
+            if (match) {
+              labelRisolta = `${match.categoria} ${match.numero} (${match.partenza} → ${match.arrivo} • ${formattaData(match.dataViaggio)} ${match.oraP})`;
+            }
+          }
+          tapTrenoCorrente = { id: tapId, label: labelRisolta };
+          aggiornaBoxTrenoTap();
+          return;
+        }
+      } catch (e) {}
+
+      tapTrenoCorrente = { id: "", label: testo };
+      aggiornaBoxTrenoTap();
+    }
+
+    function ottieniPosizioneGPS() {
+      return new Promise((resolve) => {
+        if (!navigator.geolocation) {
+          resolve({ lat: null, lng: null, accuracy: null, errore: "Geolocalizzazione non supportata" });
+          return;
+        }
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            resolve({
+              lat: Number(pos.coords.latitude.toFixed(6)),
+              lng: Number(pos.coords.longitude.toFixed(6)),
+              accuracy: Math.round(pos.coords.accuracy),
+              errore: null
+            });
+          },
+          (err) => {
+            resolve({
+              lat: null,
+              lng: null,
+              accuracy: null,
+              errore: err.message || "Posizione non autorizzata"
+            });
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+      });
+    }
+
+    async function inviaTapPasseggero() {
+      if (!tapTrenoCorrente.id && !tapTrenoCorrente.label) {
+        return alert("Scansiona prima il QR Code del treno.");
+      }
+      const passeggero = document.getElementById("tap-passeggero").value.trim();
+      if (!passeggero) return alert("Inserisci il tuo nome e cognome.");
+
+      localStorage.setItem("feudalia_nome_tap", passeggero);
+      mostraLoader(true);
+
+      const gps = await ottieniPosizioneGPS();
+      const adesso = new Date();
+      const nuovoTap = {
+        id: Date.now(),
+        passeggero,
+        trenoId: tapTrenoCorrente.id,
+        treno: tapTrenoCorrente.label || `Treno ID ${tapTrenoCorrente.id}`,
+        data: getOggiISO(),
+        ora: adesso.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+        lat: gps.lat,
+        lng: gps.lng,
+        accuracy: gps.accuracy,
+        gpsErrore: gps.errore
+      };
+
+      try {
+        await fetch(SCRIPT_URL, {
+          method: "POST",
+          redirect: "follow",
+          body: JSON.stringify({
+            azione: "registraTap",
+            tap: nuovoTap
+          })
+        });
+        db.taps.unshift(nuovoTap);
+        aggiornaInterfaccia();
+
+        const posTesto = (gps.lat !== null && gps.lng !== null)
+          ? `${gps.lat}, ${gps.lng} (±${gps.accuracy}m)`
+          : `Non disponibile (${gps.errore || "permesso negato"})`;
+
+        document.getElementById("esito-tap-passeggero").innerHTML = `
+          <div class="bg-emerald-50 border-l-4 border-[#00685E] p-4 rounded-xl text-sm space-y-1">
+            <div class="font-black text-[#00685E]">✅ TAP REGISTRATO CON SUCCESSO</div>
+            <div class="text-slate-700">Passeggero: <strong>${passeggero}</strong></div>
+            <div class="text-slate-700">Treno: <strong>${nuovoTap.treno}</strong></div>
+            <div class="text-slate-700">Orario: <strong>${nuovoTap.ora}</strong></div>
+            <div class="text-slate-700 text-xs">Posizione: <strong>${posTesto}</strong></div>
+          </div>`;
+      } catch (e) {
+        alert("Errore di connessione durante la registrazione del Tap.");
+      }
+      mostraLoader(false);
+    }
+
+    function generaQRTreno() {
+      const trenoId = document.getElementById("admin-qr-treno").value;
+      const canvas = document.getElementById("qr-treno-canvas");
+      if (!trenoId) {
+        document.getElementById("admin-qr-url").innerText = "";
+        canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+        return;
+      }
+      const trenoObj = db.treni.find(t => String(t.id) === String(trenoId));
+      const label = trenoObj
+        ? `${trenoObj.categoria} ${trenoObj.numero} (${trenoObj.partenza} → ${trenoObj.arrivo} • ${formattaData(trenoObj.dataViaggio)} ${trenoObj.oraP})`
+        : `Treno ${trenoId}`;
+
+      const baseUrl = window.location.origin + window.location.pathname;
+      const tapUrl = `${baseUrl}?tapId=${encodeURIComponent(trenoId)}&tap=${encodeURIComponent(label)}`;
+      document.getElementById("admin-qr-url").innerText = tapUrl;
+      new QRious({
+        element: canvas,
+        value: tapUrl,
+        size: 140
+      });
+    }
+
+    function scaricaQRTrenoPNG() {
+      const trenoId = document.getElementById("admin-qr-treno").value;
+      if (!trenoId) return alert("Seleziona prima un treno.");
+      const canvas = document.getElementById("qr-treno-canvas");
+      const trenoObj = db.treni.find(t => String(t.id) === String(trenoId));
+      const nomeFile = trenoObj ? `QR_${trenoObj.categoria}_${trenoObj.numero}.png` : `QR_Treno_${trenoId}.png`;
+      const link = document.createElement("a");
+      link.download = nomeFile;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    }
+
+    async function svuotaTaps() {
+      if (!confirm("Azzerare tutto lo storico dei Tap & Tap?")) return;
+      db.taps = [];
+      await salvaDatabase();
+    }
+
+    // ==================== SEZIONE CONTROLLORE (SCANNER QR LIVE) ====================
+    function loginControllore() {
+      const pwd = document.getElementById("controllore-password-input").value;
+      if (!pwd) return alert("Inserisci la password.");
+      adminPassword = pwd;
+      document.getElementById("controllore-login-box").classList.add("hidden");
+      document.getElementById("controllore-dashboard").classList.remove("hidden");
+    }
+
+    function avviaScannerQR() {
+      if (html5QrCode) return;
+      html5QrCode = new Html5Qrcode("qr-reader");
+      html5QrCode.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 230, height: 230 } },
+        (decodedText) => {
+          let pnrEstratto = decodedText.trim().toUpperCase();
+          if (pnrEstratto.includes("PNR:")) {
+            const parte = pnrEstratto.split("PNR:")[1];
+            pnrEstratto = parte.split("|")[0].trim();
+          }
+          document.getElementById("controllore-pnr-input").value = pnrEstratto;
+          verificaBigliettoControllore(pnrEstratto);
+          fermaScannerQR();
+        },
+        () => {}
+      ).catch(err => alert("Impossibile avviare la fotocamera: " + err));
+    }
+
+    function fermaScannerQR() {
+      if (!html5QrCode) return;
+      html5QrCode.stop().then(() => {
+        html5QrCode.clear();
+        html5QrCode = null;
+      }).catch(() => { html5QrCode = null; });
+    }
+
+    function verificaBigliettoControllore(codice) {
+      const pnr = (codice || "").trim().toUpperCase();
+      const box = document.getElementById("risultato-controllore");
+      if (!pnr) return;
+
+      const b = db.biglietti.find(x => x.pnr === pnr);
+      if (!b) {
+        box.innerHTML = `<div class="bg-red-600 text-white p-5 rounded-2xl font-black text-center">
+          ❌ BIGLIETTO NON VALIDO — PNR ${pnr} INESISTENTE
+        </div>`;
+        return;
+      }
+
+      const statoPagamentoBadge = b.pagato
+        ? `<span class="bg-emerald-600 text-white px-2.5 py-1 rounded-full text-xs font-black">✅ PAGATO E CONVALIDATO</span>`
+        : (b.metodoPagamento === "bordo"
+            ? `<span class="bg-amber-500 text-white px-2.5 py-1 rounded-full text-xs font-black">🚆 DA INCASSARE A BORDO (€ ${b.prezzo})</span>`
+            : `<span class="bg-red-600 text-white px-2.5 py-1 rounded-full text-xs font-black">⛔ PAGAMENTO NON ANCORA APPROVATO</span>`);
+
+      box.innerHTML = `
+        <div class="border-2 ${b.pagato ? 'border-emerald-600 bg-emerald-50' : 'border-amber-500 bg-amber-50'} p-5 rounded-2xl space-y-2 text-sm">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <span class="font-mono font-black text-lg">PNR: ${b.pnr}</span>
+            ${statoPagamentoBadge}
+          </div>
+          <div class="pt-2 border-t border-slate-200/80 space-y-1">
+            <div><strong>Passeggero:</strong> ${b.passeggero}</div>
+            <div><strong>Tratta:</strong> ${b.partenza} → ${b.arrivo}</div>
+            <div><strong>Treno:</strong> ${b.treno}</div>
+            <div><strong>Data e Orario:</strong> ${formattaData(b.dataViaggio)} • ${b.oraP} - ${b.oraA}</div>
+            <div><strong>Tariffa:</strong> € ${b.prezzo}</div>
+            <div><strong>Stato obliterazione:</strong> ${b.obliterato ? '⚠️ Già controllato a bordo' : 'Nuovo (mai controllato)'}</div>
+          </div>
+          <div class="pt-3 flex flex-wrap gap-2">
+            ${!b.pagato ? `<button onclick="incassaEConvalidaControllore('${b.pnr}')" class="bg-[#00685E] text-white text-xs font-bold px-4 py-2 rounded-xl">💰 Incassa / Dai OK Pagamento</button>` : ''}
+            ${!b.obliterato ? `<button onclick="obliteraBigliettoControllore('${b.pnr}')" class="bg-slate-900 text-white text-xs font-bold px-4 py-2 rounded-xl">✓ Segna come Controllato</button>` : ''}
+          </div>
+        </div>`;
+    }
+
+    async function incassaEConvalidaControllore(pnr) {
+      const b = db.biglietti.find(x => x.pnr === pnr);
+      if (!b) return;
+      b.pagato = true;
+      b.obliterato = true;
+      await salvaDatabase();
+      verificaBigliettoControllore(pnr);
+    }
+
+    async function obliteraBigliettoControllore(pnr) {
+      const b = db.biglietti.find(x => x.pnr === pnr);
+      if (!b) return;
+      b.obliterato = true;
+      await salvaDatabase();
+      verificaBigliettoControllore(pnr);
+    }
+
+    // ==================== VERIFICA PNR & UI ====================
+    function verificaPNR() {
+      const codice = document.getElementById("input-verifica-pnr").value.trim().toUpperCase();
+      const box = document.getElementById("risultato-verifica-pnr");
+      if (!codice) return;
+
+      const trovato = db.biglietti.find(b => b.pnr === codice);
+      box.innerHTML = trovato
+        ? `<div class="bg-emerald-50 border-l-4 border-[#00685E] text-slate-800 p-4 rounded-xl space-y-1 text-sm">
+            <div class="font-black text-[#00685E]">✅ TITOLO DI VIAGGIO VALIDO</div>
+            <div><strong>PNR:</strong> ${trovato.pnr}</div>
+            <div><strong>Passeggero:</strong> ${trovato.passeggero}</div>
+            <div><strong>Treno:</strong> ${trovato.treno} (${trovato.partenza} → ${trovato.arrivo})</div>
+            <div><strong>Data e Ora:</strong> ${formattaData(trovato.dataViaggio)} • ${trovato.oraP}</div>
+          </div>`
+        : `<div class="bg-red-50 border-l-4 border-ti-red text-red-900 p-4 rounded-xl text-sm font-bold">
+            ❌ Codice PNR non trovato nel sistema.
+          </div>`;
+    }
+
+    function formattaData(isoDate) {
+      if (!isoDate) return "-";
+      const [y, m, d] = isoDate.split("-");
+      return `${d}/${m}/${y}`;
+    }
+
+    function aggiornaInterfaccia() {
+      const selectIds = ["ricerca-partenza", "ricerca-arrivo", "treno-partenza", "treno-arrivo"];
+      selectIds.forEach(id => {
+        const el = document.getElementById(id);
+        const prev = el.value;
+        el.innerHTML = `<option value="">-- Seleziona stazione --</option>` +
+          db.stazioni.map(s => `<option value="${s}">${s}</option>`).join("");
+        if (db.stazioni.includes(prev)) el.value = prev;
+      });
+
+      const qrSel = document.getElementById("admin-qr-treno");
+      const prevQr = qrSel.value;
+      qrSel.innerHTML = `<option value="">-- Seleziona treno --</option>` +
+        db.treni.map(t => {
+          const label = `${t.categoria} ${t.numero} (${t.partenza} → ${t.arrivo} • ${formattaData(t.dataViaggio)} ${t.oraP})`;
+          return `<option value="${t.id}">${label}</option>`;
+        }).join("");
+      if ([...qrSel.options].some(o => o.value === prevQr)) qrSel.value = prevQr;
+
+      if (tapTrenoCorrente.id && !tapTrenoCorrente.label) {
+        const tMatch = db.treni.find(t => String(t.id) === String(tapTrenoCorrente.id));
+        if (tMatch) {
+          tapTrenoCorrente.label = `${tMatch.categoria} ${tMatch.numero} (${tMatch.partenza} → ${tMatch.arrivo} • ${formattaData(tMatch.dataViaggio)} ${tMatch.oraP})`;
+        }
+      }
+      aggiornaBoxTrenoTap();
+      generaQRTreno();
+
+      const badge = document.getElementById("badge-avvisi");
+      badge.innerText = db.avvisi.length;
+      badge.classList.toggle("hidden", db.avvisi.length === 0);
+
+      const urgente = db.avvisi.find(a => a.livello === "Urgente");
+      document.getElementById("banner-urgente").innerHTML = urgente ? `
+        <div onclick="naviga('infomobilita')" class="cursor-pointer bg-ti-red text-white p-4 rounded-2xl shadow-sm flex justify-between items-center">
+          <div class="text-sm">
+            <span class="text-[10px] font-black uppercase bg-white text-ti-red px-2 py-0.5 rounded mr-2">Infomobilità</span>
+            <strong>${urgente.titolo}</strong>: <span class="opacity-90">${urgente.testo}</span>
+          </div>
+          <span class="text-xs font-bold underline whitespace-nowrap ml-2">Dettagli →</span>
+        </div>` : "";
+
+      document.getElementById("lista-infomobilita").innerHTML = db.avvisi.map(a => {
+        const stile = a.livello === "Urgente" ? "border-ti-red bg-red-50/60"
+          : a.livello === "Allerta" ? "border-amber-500 bg-amber-50/60"
+          : "border-[#00685E] bg-emerald-50/40";
+        return `<div class="border-l-4 ${stile} p-5 rounded-r-2xl">
+          <div class="flex justify-between items-center mb-1">
+            <span class="text-[11px] font-black uppercase tracking-wider text-slate-600">${a.livello}</span>
+            <span class="text-xs text-slate-400">${a.dataOra || ""}</span>
+          </div>
+          <h3 class="font-bold text-base text-slate-900">${a.titolo}</h3>
+          <p class="text-sm text-slate-700 mt-1">${a.testo}</p>
+        </div>`;
+      }).join("") || `<p class="text-slate-400 text-sm">Circolazione regolare. Nessun avviso attivo.</p>`;
+
+      cercaTreni();
+
+      document.getElementById("tabellone-tbody").innerHTML = db.treni.map(t => {
+        const statoColor = t.stato === "In orario" ? "text-emerald-400"
+          : t.stato === "Cancellato" ? "text-red-400 font-black"
+          : "text-amber-400 font-bold";
+        return `<tr class="hover:bg-slate-800/50">
+          <td class="py-3 px-3 font-mono text-xs text-slate-300">${formattaData(t.dataViaggio)}</td>
+          <td class="py-3 px-3">${badgeCategoriaHTML(t.categoria)}</td>
+          <td class="py-3 px-3 font-mono font-bold text-white">${t.numero}</td>
+          <td class="py-3 px-3 text-slate-200">${t.partenza}</td>
+          <td class="py-3 px-3 font-bold text-amber-300">${t.arrivo}</td>
+          <td class="py-3 px-3 font-mono text-xs">${t.oraP} → ${t.oraA}</td>
+          <td class="py-3 px-3 text-xs ${statoColor}">${t.stato}</td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="7" class="py-6 text-center text-slate-500">Nessun treno programmato.</td></tr>`;
+
+      document.getElementById("admin-lista-stazioni").innerHTML = db.stazioni.map(s => `
+        <span class="bg-slate-100 border border-slate-200 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-2">
+          ${s} <button onclick="eliminaStazione('${s}')" class="text-ti-red font-black">×</button>
+        </span>
+      `).join("");
+
+      document.getElementById("admin-lista-avvisi").innerHTML = db.avvisi.map(a => `
+        <div class="flex justify-between items-center bg-slate-50 p-2.5 rounded-xl border">
+          <span class="text-xs"><strong>[${a.livello}]</strong> ${a.titolo}</span>
+          <button onclick="eliminaAvviso(${a.id})" class="text-ti-red font-bold text-xs">Elimina</button>
+        </div>
+      `).join("");
+
+      document.getElementById("admin-lista-biglietti").innerHTML = db.biglietti.map(b => {
+        const badgePag = b.pagato
+          ? `<span class="bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded">✅ Pagato (PDF sbloccato)</span>`
+          : (b.metodoPagamento === "bordo"
+              ? `<span class="bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded">🚆 Paga a bordo</span>`
+              : `<span class="bg-red-100 text-ti-red font-bold px-2 py-0.5 rounded">⏳ In attesa di pagamento</span>`);
+
+        return `
+        <div class="flex flex-wrap justify-between items-center bg-slate-50 p-3 rounded-xl border gap-2">
+          <div class="space-y-0.5">
+            <div>
+              <span class="font-mono font-black bg-slate-200 px-1.5 py-0.5 rounded">${b.pnr}</span>
+              <strong class="ml-1">${b.passeggero}</strong> • € ${b.prezzo}
+              ${badgePag}
+            </div>
+            <div class="text-slate-600">${b.treno}: <strong>${b.partenza} → ${b.arrivo}</strong> (${formattaData(b.dataViaggio)} • ${b.oraP})</div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            ${
+              !b.pagato
+                ? `<button onclick="approvaPagamentoBiglietto('${b.pnr}')" class="bg-[#00685E] hover:opacity-90 text-white font-bold px-3 py-1.5 rounded-lg">✅ Dai OK (Sblocca PDF)</button>`
+                : `<button onclick="revocaPagamentoBiglietto('${b.pnr}')" class="bg-amber-500 text-white font-bold px-2.5 py-1.5 rounded-lg">Annulla OK</button>`
+            }
+            <button onclick="eliminaBigliettoAdmin('${b.pnr}')" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-2 py-1.5 rounded-lg font-bold">🗑️</button>
+          </div>
+        </div>`;
+      }).join("") || `<p class="text-slate-400">Nessun biglietto richiesto finora.</p>`;
+
+      const cronologici = [...db.taps].reverse();
+      const tapConNumero = cronologici.map((t, index) => {
+        const precedentiStessoUtente = cronologici.slice(0, index).filter(
+          x => x.passeggero.trim().toLowerCase() === t.passeggero.trim().toLowerCase()
+        );
+        return {
+          ...t,
+          numeroTap: precedentiStessoUtente.length + 1
+        };
+      });
+
+      const gruppiUtente = {};
+      tapConNumero.forEach(t => {
+        const k = t.passeggero.trim().toLowerCase();
+        if (!gruppiUtente[k]) gruppiUtente[k] = [];
+        gruppiUtente[k].push(t);
+      });
+
+      const soloPrimoTap = Object.values(gruppiUtente).filter(lista => lista.length % 2 === 1);
+      document.getElementById("admin-riepilogo-tap-aperti").innerHTML = soloPrimoTap.length > 0
+        ? `<div class="bg-amber-50 border border-amber-300 p-3 rounded-xl text-xs">
+            <div class="font-black text-amber-900 mb-1">⚠️ Passeggeri con SOLO 1° TAP effettuato (2° Tap mancante):</div>
+            <div class="flex flex-wrap gap-2">
+              ${soloPrimoTap.map(lista => {
+                const ultimo = lista[lista.length - 1];
+                return `<span class="bg-white border border-amber-300 px-2.5 py-1 rounded-full font-bold text-amber-950">
+                  ${ultimo.passeggero} — Treno: ${ultimo.treno} (ore ${ultimo.ora})
+                </span>`;
+              }).join("")}
+            </div>
+           </div>`
+        : `<div class="bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl text-xs text-emerald-800 font-semibold">
+            ✅ Tutti i passeggeri hanno completato sia il 1° sia il 2° Tap.
+           </div>`;
+
+      const tapsDaMostrare = [...tapConNumero].reverse();
+      document.getElementById("admin-lista-taps").innerHTML = tapsDaMostrare.map(t => {
+        const èPrimo = t.numeroTap % 2 === 1;
+        const badgeTap = èPrimo
+          ? `<span class="bg-sky-100 text-sky-900 font-black px-2 py-0.5 rounded">${t.numeroTap}° TAP (Inizio)</span>`
+          : `<span class="bg-emerald-100 text-emerald-900 font-black px-2 py-0.5 rounded">${t.numeroTap}° TAP (Fine)</span>`;
+
+        const posHtml = (t.lat !== null && t.lat !== undefined && t.lng !== null && t.lng !== undefined)
+          ? `<a href="https://www.google.com/maps?q=${t.lat},${t.lng}" target="_blank" rel="noopener" class="text-[#00685E] underline font-bold">
+               📍 ${t.lat}, ${t.lng} (Mappa)
+             </a>`
+          : `<span class="text-slate-400">📍 Posizione non disponibile</span>`;
+
+        return `
+        <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center bg-slate-50 p-3 rounded-xl border gap-2">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-2">
+              ${badgeTap}
+              <strong>${t.passeggero}</strong>
+            </div>
+            <div class="text-slate-700">Treno convalidato: <strong>${t.treno}</strong></div>
+            <div class="text-[11px]">${posHtml}</div>
+          </div>
+          <span class="font-mono text-slate-500 text-xs">${formattaData(t.data)} • ${t.ora}</span>
+        </div>`;
+      }).join("") || `<p class="text-slate-400">Nessun Tap registrato.</p>`;
+
+      document.getElementById("admin-lista-treni").innerHTML = db.treni.map(t => {
+        const badgeStatoAdmin = t.stato === "In orario" ? "bg-emerald-100 text-emerald-800"
+          : t.stato === "Cancellato" ? "bg-red-100 text-ti-red"
+          : "bg-amber-100 text-amber-800";
+
+        return `
+        <div class="flex flex-wrap justify-between items-center bg-slate-50 p-3 rounded-xl border gap-3 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="bg-slate-200 font-bold px-2 py-0.5 rounded">${formattaData(t.dataViaggio)}</span>
+            ${badgeCategoriaHTML(t.categoria)}
+            <strong>${t.numero}</strong>
+            <span>| ${t.partenza} (${t.oraP}) → ${t.arrivo} (${t.oraA}) | € ${Number(t.prezzo).toFixed(2)}</span>
+            <span class="font-bold px-2 py-0.5 rounded ${badgeStatoAdmin}">Stato: ${t.stato}</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button onclick="cambiaStatoTreno(${t.id}, 'In orario')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg font-bold">
+              In orario
+            </button>
+
+            <div class="flex items-center bg-white border border-slate-300 rounded-lg overflow-hidden">
+              <input type="number" min="1" id="ritardo-min-${t.id}" placeholder="Min" class="w-14 px-2 py-1 text-center outline-none" />
+              <button onclick="impostaRitardoCustom(${t.id})" class="bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 font-bold">
+                +Ritardo
+              </button>
+            </div>
+
+            <button onclick="cambiaStatoTreno(${t.id}, 'Cancellato')" class="bg-red-600 hover:bg-red-700 text-white px-2.5 py-1 rounded-lg font-bold">
+              Cancellato
+            </button>
+
+            <button onclick="eliminaTreno(${t.id})" title="Rimuovi definitivamente dal database" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-2 py-1 rounded-lg font-bold ml-1">
+              🗑️
+            </button>
+          </div>
+        </div>`;
+      }).join("");
+    }
+  </script>
+</body>
+</html>
