@@ -9,7 +9,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <style>
-    /* Stile ispirato a Trenitalia */
     :root {
       --ti-red: #D4001A;
       --ti-red-dark: #A60014;
@@ -20,6 +19,21 @@
     .text-ti-red { color: var(--ti-red); }
     .border-ti-red { border-color: var(--ti-red); }
     .bg-ti-green { background-color: var(--ti-green); }
+
+    @media print {
+      body * { visibility: hidden; }
+      #area-stampa-qr, #area-stampa-qr * { visibility: visible; }
+      #area-stampa-qr {
+        position: fixed;
+        inset: 0;
+        margin: auto;
+        display: flex !important;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #fff !important;
+      }
+    }
   </style>
 </head>
 <body class="bg-[#F4F5F7] text-slate-800 font-sans min-h-screen flex flex-col">
@@ -35,12 +49,10 @@
   <!-- HEADER STILE TRENITALIA -->
   <header class="bg-white shadow-sm border-b border-slate-200 sticky top-0 z-40">
     <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-4">
-      <!-- BRAND / SOLO LOGO -->
       <div onclick="naviga('cerca')" class="flex items-center cursor-pointer">
         <img id="navbar-logo" src="logo-feudalia.png" alt="Logo Feudalia" class="h-20 w-auto object-contain" />
       </div>
 
-      <!-- MENU DI NAVIGAZIONE -->
       <nav class="flex flex-wrap items-center gap-1 sm:gap-2">
         <button onclick="naviga('cerca')" id="nav-cerca" class="nav-btn px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold bg-ti-red text-white shadow-sm transition">
           Cerca Viaggio
@@ -62,6 +74,9 @@
         <button onclick="naviga('taptap')" id="nav-taptap" class="nav-btn px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-100 transition">
           Tap & Tap 📲
         </button>
+
+        <span aria-hidden="true" class="hidden sm:inline-block h-6 w-px bg-slate-300 mx-1"></span>
+
         <button onclick="naviga('controllore')" id="nav-controllore" class="nav-btn px-3 py-2 rounded-full text-xs font-bold border border-emerald-600 text-emerald-700 hover:bg-emerald-700 hover:text-white transition">
           Controllore 👮
         </button>
@@ -74,7 +89,7 @@
 
   <!-- INDICATORE CARICAMENTO -->
   <div id="loader" class="hidden bg-amber-50 text-amber-900 text-center py-1.5 text-xs font-semibold border-b border-amber-200">
-    ⏳ Aggiornamento orari e circolazione in corso...
+    Aggiornamento orari e circolazione in corso...
   </div>
 
   <!-- CONTENUTO PRINCIPALE -->
@@ -82,14 +97,9 @@
 
     <!-- ==================== SEZIONE 1: CERCA VIAGGIO ==================== -->
     <section id="page-cerca" class="page-section space-y-6">
-      
-      <!-- BANNER AVVISO URGENTE -->
-      <div id="banner-urgente"></div>
 
-      <!-- BOX RICERCA STILE TRENITALIA -->
       <div class="bg-white rounded-2xl shadow-md overflow-hidden border border-slate-200">
         <div class="bg-ti-red text-white px-6 py-3 flex flex-wrap items-center justify-between gap-2">
-          <!-- SELETTORE SOLO ANDATA / ANDATA E RITORNO -->
           <div class="flex items-center gap-2 bg-black/20 p-1 rounded-full">
             <button type="button" id="btn-tipo-andata" onclick="impostaTipoViaggio('andata')"
               class="px-3.5 py-1 rounded-full text-xs font-bold bg-white text-ti-red shadow-sm transition">
@@ -100,7 +110,7 @@
               Andata e Ritorno
             </button>
           </div>
-          <span class="text-xs opacity-90">Acquista un biglietto</span>
+          <span class="text-xs opacity-90">Acquista un biglietto (diretti e soluzioni con cambio)</span>
         </div>
 
         <div class="p-6">
@@ -111,8 +121,10 @@
             </div>
 
             <div class="md:col-span-1 flex justify-center pb-2">
-              <button onclick="invertiStazioni()" title="Inverti stazioni" class="w-10 h-10 rounded-full border border-slate-300 hover:bg-slate-100 flex items-center justify-center text-ti-red font-bold transition">
-                ⇄
+              <button onclick="invertiStazioni()" title="Inverti stazioni" class="w-10 h-10 rounded-full border border-slate-300 hover:bg-slate-100 hover:border-ti-red flex items-center justify-center text-ti-red transition shadow-xs">
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 10h14l-4-4"/><path d="M17 14H3l4 4"/>
+                </svg>
               </button>
             </div>
 
@@ -132,7 +144,38 @@
             </div>
           </div>
 
-          <div class="mt-5 flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-slate-100">
+          <!-- FILTRI RAPIDI CATEGORIA, FASCIA ORARIA E CAMBI -->
+          <div class="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex flex-wrap items-center gap-1.5" id="filtro-categorie-box">
+              <span class="font-bold text-slate-500 mr-1">Categoria:</span>
+              <button type="button" data-cat="" onclick="impostaFiltroCategoria('')" class="cat-filter-btn px-2.5 py-1 rounded-full font-bold bg-slate-900 text-white">Tutte</button>
+              <button type="button" data-cat="AV" onclick="impostaFiltroCategoria('AV')" class="cat-filter-btn px-2.5 py-1 rounded-full font-bold bg-slate-100 text-slate-700 hover:bg-slate-200">AV</button>
+              <button type="button" data-cat="IC" onclick="impostaFiltroCategoria('IC')" class="cat-filter-btn px-2.5 py-1 rounded-full font-bold bg-slate-100 text-slate-700 hover:bg-slate-200">IC</button>
+              <button type="button" data-cat="ICN" onclick="impostaFiltroCategoria('ICN')" class="cat-filter-btn px-2.5 py-1 rounded-full font-bold bg-slate-100 text-slate-700 hover:bg-slate-200">ICN</button>
+              <button type="button" data-cat="EC" onclick="impostaFiltroCategoria('EC')" class="cat-filter-btn px-2.5 py-1 rounded-full font-bold bg-slate-100 text-slate-700 hover:bg-slate-200">EC</button>
+              <button type="button" data-cat="RV" onclick="impostaFiltroCategoria('RV')" class="cat-filter-btn px-2.5 py-1 rounded-full font-bold bg-slate-100 text-slate-700 hover:bg-slate-200">RV</button>
+              <button type="button" data-cat="R" onclick="impostaFiltroCategoria('R')" class="cat-filter-btn px-2.5 py-1 rounded-full font-bold bg-slate-100 text-slate-700 hover:bg-slate-200">R</button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-slate-700">
+                <input type="checkbox" id="filtro-solo-diretti" onchange="cercaTreni()" class="rounded text-ti-red" />
+                <span>Solo diretti</span>
+              </label>
+
+              <div class="flex items-center gap-2">
+                <label for="filtro-fascia" class="font-bold text-slate-500">Fascia:</label>
+                <select id="filtro-fascia" onchange="cercaTreni()" class="border border-slate-300 rounded-lg px-2.5 py-1 bg-white font-bold text-slate-700 outline-none">
+                  <option value="tutte">Tutte le ore</option>
+                  <option value="mattina">Mattina (00:00–11:59)</option>
+                  <option value="pomeriggio">Pomeriggio (12:00–17:59)</option>
+                  <option value="sera">Sera / Notte (18:00–23:59)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 flex flex-wrap justify-between items-center gap-3 pt-4 border-t border-slate-100">
             <button onclick="resetRicercaOggi()" class="text-xs font-bold text-slate-500 hover:text-ti-red underline">
               Mostra tutte le partenze da oggi in poi
             </button>
@@ -151,6 +194,9 @@
         </div>
         <div id="lista-treni-ricerca" class="space-y-3"></div>
       </div>
+
+      <!-- RICHIAMO INFOMOBILITÀ SPOSTATO IN FONDO ALLA PAGINA CERCA -->
+      <div id="banner-urgente" class="pt-2"></div>
     </section>
 
     <!-- ==================== SEZIONE 2: I MIEI VIAGGI ==================== -->
@@ -168,9 +214,25 @@
 
         <div id="lista-miei-biglietti" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
       </div>
+
+ <!-- RIQUADRO STILE INFO (ANNUNCIO TRENITALIA) -->
+        <div class="bg-gradient-to-r from-[#18222F] via-[#1F242B] to-[#162B29] text-slate-100 rounded-2xl p-4 mb-5 border border-slate-700/80 shadow-sm">
+          <div class="flex items-center gap-2 mb-2">
+            <span class="bg-[#00685E] text-white text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-md">
+              Info
+            </span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+              Modalità Tap & Tap
+            </span>
+          </div>
+          <p class="text-xs leading-relaxed text-slate-200">
+            «Se stai viaggiando con la modalità <strong class="text-white font-extrabold">Tap & Tap</strong> ti ricordiamo di effettuare il secondo Tap non appena scendi dal treno. Se il tuo viaggio prevede più tratte con i treni del Regionale, il Tap a chiusura va effettuato unicamente al completamento dell'ultima tratta: questo permetterà di calcolare l'importo esatto da addebitare. In assenza del Tap a chiusura verrà applicata automaticamente la tariffa massima. Scansiona il QR a bordo treno e scopri dove è attivo il servizio.»
+          </p>
+        </div>
+      
     </section>
 
-    <!-- ==================== SEZIONE 3: TABELLONE TRENI (SOLO CONSULTAZIONE) ==================== -->
+    <!-- ==================== SEZIONE 3: TABELLONE TRENI ==================== -->
     <section id="page-tabellone" class="page-section hidden space-y-6">
       <div class="bg-[#161B22] text-white p-6 rounded-2xl shadow-lg border border-slate-800">
         <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 border-b border-slate-800 pb-4">
@@ -179,10 +241,10 @@
               <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
               <h1 class="text-xl sm:text-2xl font-black tracking-wide text-white uppercase">Tabellone Orario Treni Programmati</h1>
             </div>
-            <p class="text-xs text-slate-400 mt-1">Informazioni ufficiali su categorie, numerazione e stato circolazione</p>
+            <p class="text-xs text-slate-400 mt-1">Clicca su un treno per visualizzare tutte le fermate intermedie e gli orari</p>
           </div>
           <button onclick="caricaDatabase()" class="bg-slate-800 hover:bg-slate-700 text-xs font-bold px-4 py-2 rounded-lg border border-slate-700">
-            🔄 Aggiorna Dati
+            Aggiorna Dati
           </button>
         </div>
 
@@ -197,12 +259,29 @@
                 <th class="py-3 px-3">Arrivo</th>
                 <th class="py-3 px-3">Orario</th>
                 <th class="py-3 px-3">Stato Circolazione</th>
+                <th class="py-3 px-3 text-right">Itinerario</th>
               </tr>
             </thead>
             <tbody id="tabellone-tbody" class="divide-y divide-slate-800 text-sm"></tbody>
           </table>
         </div>
       </div>
+
+ <!-- RIQUADRO STILE INFO (ANNUNCIO TRENITALIA) -->
+        <div class="bg-gradient-to-r from-[#18222F] via-[#1F242B] to-[#162B29] text-slate-100 rounded-2xl p-4 mb-5 border border-slate-700/80 shadow-sm">
+          <div class="flex items-center gap-2 mb-2">
+            <span class="bg-[#00685E] text-white text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-md">
+              Info
+            </span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+              Modalità Tap & Tap
+            </span>
+          </div>
+          <p class="text-xs leading-relaxed text-slate-200">
+            «Se stai viaggiando con la modalità <strong class="text-white font-extrabold">Tap & Tap</strong> ti ricordiamo di effettuare il secondo Tap non appena scendi dal treno. Se il tuo viaggio prevede più tratte con i treni del Regionale, il Tap a chiusura va effettuato unicamente al completamento dell'ultima tratta: questo permetterà di calcolare l'importo esatto da addebitare. In assenza del Tap a chiusura verrà applicata automaticamente la tariffa massima. Scansiona il QR a bordo treno e scopri dove è attivo il servizio.»
+          </p>
+        </div>
+      
     </section>
 
     <!-- ==================== SEZIONE 4: INFOMOBILITÀ ==================== -->
@@ -227,9 +306,25 @@
         </div>
         <div id="risultato-verifica-pnr"></div>
       </div>
+
+ <!-- RIQUADRO STILE INFO (ANNUNCIO TRENITALIA) -->
+        <div class="bg-gradient-to-r from-[#18222F] via-[#1F242B] to-[#162B29] text-slate-100 rounded-2xl p-4 mb-5 border border-slate-700/80 shadow-sm">
+          <div class="flex items-center gap-2 mb-2">
+            <span class="bg-[#00685E] text-white text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-md">
+              Info
+            </span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+              Modalità Tap & Tap
+            </span>
+          </div>
+          <p class="text-xs leading-relaxed text-slate-200">
+            «Se stai viaggiando con la modalità <strong class="text-white font-extrabold">Tap & Tap</strong> ti ricordiamo di effettuare il secondo Tap non appena scendi dal treno. Se il tuo viaggio prevede più tratte con i treni del Regionale, il Tap a chiusura va effettuato unicamente al completamento dell'ultima tratta: questo permetterà di calcolare l'importo esatto da addebitare. In assenza del Tap a chiusura verrà applicata automaticamente la tariffa massima. Scansiona il QR a bordo treno e scopri dove è attivo il servizio.»
+          </p>
+        </div>
+      
     </section>
 
-    <!-- ==================== SEZIONE TAP & TAP (PASSEGGERI - QR TRENO + SCANNER + GPS) ==================== -->
+    <!-- ==================== SEZIONE TAP & TAP ==================== -->
     <section id="page-taptap" class="page-section hidden space-y-6">
       <div class="max-w-lg mx-auto bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-slate-200">
         <div class="flex items-center gap-2 mb-1">
@@ -240,11 +335,50 @@
           Scansiona il QR Code specifico del treno quando sali (1° Tap) e quando scendi (2° Tap). Verrà registrata anche la tua posizione GPS.
         </p>
 
-        <!-- Scanner QR interno per inquadrare il QR del treno -->
+        <!-- RIQUADRO GUIDA RAPIDA IN 2 STEP -->
+        <div class="bg-gradient-to-br from-slate-50 to-white border border-slate-200 rounded-2xl p-4 mb-4 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-[11px] font-black uppercase tracking-wider text-slate-700">
+              Guida rapida alla convalida
+            </span>
+            <span class="text-[10px] font-bold text-[#00685E] bg-[#00685E]/10 px-2.5 py-0.5 rounded-full">
+              2 passaggi
+            </span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="bg-white border border-slate-200 rounded-xl p-3.5 flex items-start gap-3">
+              <span class="w-7 h-7 rounded-xl bg-[#00685E] text-white font-black flex items-center justify-center shrink-0 text-xs">
+                1
+              </span>
+              <div>
+                <div class="font-extrabold text-slate-900">Salita a bordo</div>
+                <p class="text-slate-600 mt-1 leading-relaxed">
+                  Scansiona il QR del treno, inserisci nome e cognome e premi <strong class="text-slate-800">Registra TAP</strong>.
+                </p>
+              </div>
+            </div>
+
+            <div class="bg-white border border-slate-200 rounded-xl p-3.5 flex items-start gap-3">
+              <span class="w-7 h-7 rounded-xl bg-ti-red text-white font-black flex items-center justify-center shrink-0 text-xs">
+                2
+              </span>
+              <div>
+                <div class="font-extrabold text-slate-900">Discesa in stazione</div>
+                <p class="text-slate-600 mt-1 leading-relaxed">
+                  Ripeti la scansione dello stesso QR quando scendi per chiudere correttamente la corsa.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+  
+
         <div class="space-y-2 mb-4">
           <div class="flex gap-2">
-            <button type="button" onclick="avviaScannerTapQR()" class="flex-1 bg-slate-900 hover:bg-black text-white text-xs font-bold py-2.5 rounded-xl">
-              📷 Scansiona QR del Treno
+            <button type="button" onclick="avviaScannerTapQR()" class="flex-1 bg-slate-900 hover:bg-red text-white text-xs font-bold py-2.5 rounded-xl">
+              Scansiona QR del Treno
             </button>
             <button type="button" onclick="fermaScannerTapQR()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold px-4 py-2.5 rounded-xl">
               Stop
@@ -253,14 +387,13 @@
           <div id="qr-tap-reader" class="w-full rounded-xl overflow-hidden border border-slate-200"></div>
         </div>
 
-        <!-- Riquadro Treno convalidato da QR -->
         <div id="tap-treno-box" class="bg-slate-50 border-2 border-[#00685E]/30 rounded-xl p-4 mb-4">
           <div class="text-[10px] font-black uppercase text-[#00685E] tracking-wider mb-1">Treno associato al QR Code</div>
           <div id="tap-treno-info" class="text-sm font-black text-slate-800">
             Nessun QR treno scansionato
           </div>
           <p id="tap-treno-avviso" class="text-[11px] text-amber-700 font-semibold mt-1">
-            Scansiona il QR Code del treno con la fotocamera qui sopra oppure apri il link del QR.
+            Scansiona prima il QR Code del treno con la fotocamera qui sopra oppure apri il link del QR.
           </p>
         </div>
 
@@ -271,15 +404,32 @@
           </div>
 
           <button id="btn-registra-tap" onclick="inviaTapPasseggero()" class="w-full bg-[#00685E] hover:opacity-90 text-white font-black py-3.5 rounded-full shadow-md uppercase tracking-wide text-sm">
-            📍 Registra TAP + Posizione
+            Registra TAP + Posizione
           </button>
         </div>
 
-        <div id="esito-tap-passeggero" class="mt-5"></div>
+        <div id="avviso-gps-tap" class="mt-3"></div>
+        <div id="esito-tap-passeggero" class="mt-4"></div>
       </div>
-    </section>
+    
 
-    <!-- ==================== SEZIONE CONTROLLORE (VERIFICA QR) ==================== -->
+      <!-- RIQUADRO STILE INFO (ANNUNCIO TRENITALIA) -->
+        <div class="bg-gradient-to-r from-[#18222F] via-[#1F242B] to-[#162B29] text-slate-100 rounded-2xl p-4 mb-5 border border-slate-700/80 shadow-sm">
+          <div class="flex items-center gap-2 mb-2">
+            <span class="bg-[#00685E] text-white text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-md">
+              Info
+            </span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
+              Modalità Tap & Tap
+            </span>
+          </div>
+          <p class="text-xs leading-relaxed text-slate-200">
+            «Se stai viaggiando con la modalità <strong class="text-white font-extrabold">Tap & Tap</strong> ti ricordiamo di effettuare il secondo Tap non appena scendi dal treno. Se il tuo viaggio prevede più tratte con i treni del Regionale, il Tap a chiusura va effettuato unicamente al completamento dell'ultima tratta: questo permetterà di calcolare l'importo esatto da addebitare. In assenza del Tap a chiusura verrà applicata automaticamente la tariffa massima. Scansiona il QR a bordo treno e scopri dove è attivo il servizio.»
+          </p>
+        </div>
+</section>
+    
+    <!-- ==================== SEZIONE CONTROLLORE ==================== -->
     <section id="page-controllore" class="page-section hidden space-y-6">
       <div id="controllore-login-box" class="max-w-md mx-auto bg-white p-8 rounded-2xl shadow-sm border border-slate-200">
         <h2 class="text-xl font-black mb-1 text-center">Accesso Controllore di Bordo</h2>
@@ -291,17 +441,16 @@
       <div id="controllore-dashboard" class="hidden max-w-xl mx-auto bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-5">
         <div class="flex justify-between items-center border-b pb-3">
           <div>
-            <h2 class="text-lg font-black text-slate-800">👮 Verifica Titoli di Viaggio</h2>
+            <h2 class="text-lg font-black text-slate-800">Verifica Titoli di Viaggio</h2>
             <p class="text-xs text-slate-500">Inquadra il QR Code sul PDF del passeggero oppure inserisci il PNR</p>
           </div>
-          <button onclick="caricaDatabase()" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg font-bold">🔄 Sync</button>
+          <button onclick="caricaDatabase()" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg font-bold">Sync</button>
         </div>
 
-        <!-- CAMERA SCANNER -->
         <div class="space-y-2">
           <div class="flex gap-2">
             <button onclick="avviaScannerQR()" class="flex-1 bg-slate-900 hover:bg-black text-white text-xs font-bold py-2.5 rounded-xl">
-              📷 Attiva Fotocamera QR
+              Attiva Fotocamera QR
             </button>
             <button onclick="fermaScannerQR()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold px-4 py-2.5 rounded-xl">
               Stop
@@ -310,7 +459,6 @@
           <div id="qr-reader" class="w-full rounded-xl overflow-hidden border border-slate-200"></div>
         </div>
 
-        <!-- RICERCA MANUALE PNR -->
         <div class="flex gap-2 pt-2 border-t">
           <input type="text" id="controllore-pnr-input" maxlength="6" placeholder="Codice PNR (6 caratteri)" class="flex-grow border-2 border-slate-200 rounded-xl p-2.5 uppercase font-mono font-bold" />
           <button onclick="verificaBigliettoControllore(document.getElementById('controllore-pnr-input').value)" class="bg-ti-red text-white font-bold px-5 rounded-xl text-xs uppercase">
@@ -319,13 +467,22 @@
         </div>
 
         <div id="risultato-controllore"></div>
+
+        <!-- STORICO RAPIDO CONTROLLI TURNO -->
+        <div class="pt-4 border-t border-slate-200">
+          <div class="flex justify-between items-center mb-2">
+            <h3 class="text-xs font-black uppercase tracking-wider text-slate-600">Controlli effettuati nel turno</h3>
+            <span id="contatore-controlli-turno" class="text-[11px] font-bold text-slate-400">0</span>
+          </div>
+          <div id="storico-controlli-turno" class="space-y-1.5 text-xs">
+            <p class="text-slate-400 italic">Nessun biglietto verificato in questa sessione.</p>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- ==================== SEZIONE 6: AREA ADMIN (2 SEZIONI DEDICATE) ==================== -->
+    <!-- ==================== SEZIONE 6: AREA ADMIN ==================== -->
     <section id="page-admin" class="page-section hidden space-y-6">
-      
-      <!-- LOGIN -->
       <div id="admin-login-box" class="max-w-md mx-auto bg-white p-8 rounded-2xl shadow-sm border border-slate-200 mt-6">
         <h2 class="text-xl font-black mb-1 text-center">Accesso Sala Operativa</h2>
         <p class="text-xs text-slate-500 text-center mb-6">Area riservata al personale autorizzato Ferrovie di Feudalia</p>
@@ -333,68 +490,64 @@
         <button onclick="loginAdmin()" class="w-full bg-slate-900 hover:bg-black text-white font-bold py-3 rounded-xl">Accedi</button>
       </div>
 
-      <!-- DASHBOARD ADMIN -->
       <div id="admin-dashboard" class="hidden space-y-6">
         <div class="flex flex-wrap justify-between items-center bg-slate-900 text-white p-4 rounded-xl gap-3">
-          <span class="font-bold text-sm">⚙️ Sala Operativa — Ferrovie di Feudalia</span>
+          <span class="font-bold text-sm">Sala Operativa — Ferrovie di Feudalia</span>
           <div class="flex items-center gap-2">
             <button id="admin-tab-biglietti" onclick="switchAdminTab('biglietti')" class="bg-[#00685E] text-white text-xs font-bold px-3.5 py-2 rounded-lg transition">
-              💳 Biglietti & Tap
+              Biglietti & Tap
             </button>
             <button id="admin-tab-traffico" onclick="switchAdminTab('traffico')" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition">
-              🚦 Traffico Ferroviario
+              Traffico Ferroviario
             </button>
             <button onclick="logoutAdmin()" class="text-xs bg-ti-red px-3 py-2 rounded-lg font-bold ml-1">Disconnetti</button>
           </div>
         </div>
 
-        <!-- SOTTOSEZIONE A: BIGLIETTI & TAP -->
         <div id="admin-panel-biglietti" class="space-y-6">
-          <!-- APPROVAZIONE PAGAMENTI E BIGLIETTI -->
           <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
-            <div class="flex justify-between items-center border-b pb-2 mb-3">
-              <h3 class="font-bold text-base">💳 Richieste Biglietti & Pagamenti (Dai l'OK per sbloccare il PDF)</h3>
-              <button onclick="caricaDatabase()" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1 rounded-lg font-bold">🔄 Aggiorna</button>
+            <div class="flex flex-wrap justify-between items-center border-b pb-2 mb-3 gap-2">
+              <h3 class="font-bold text-base">Richieste Biglietti & Pagamenti (Dai l'OK per sbloccare il PDF)</h3>
+              <div class="flex gap-2">
+                <button onclick="esportaBigliettiCSV()" class="text-xs bg-slate-800 hover:bg-black text-white px-3 py-1 rounded-lg font-bold">Esporta CSV</button>
+                <button onclick="caricaDatabase()" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1 rounded-lg font-bold">Aggiorna</button>
+              </div>
             </div>
             <div id="admin-lista-biglietti" class="space-y-2 text-xs"></div>
           </div>
 
-          <!-- GENERATORE QR DEDICATO PER SINGOLO TRENO + MONITORAGGIO TAP & TAP -->
           <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
             <div class="flex flex-wrap justify-between items-center border-b pb-2 mb-3 gap-2">
-              <h3 class="font-bold text-base">📲 QR Univoco per Treno & Registro Tap (1° Tap / 2° Tap + Posizione)</h3>
-              <div class="flex gap-2">
-                <button onclick="caricaDatabase()" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1 rounded-lg font-bold">🔄 Aggiorna</button>
+              <h3 class="font-bold text-base">QR Univoco per Treno & Registro Tap (1° Tap / 2° Tap + Posizione)</h3>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="esportaTapsCSV()" class="text-xs bg-slate-800 hover:bg-black text-white px-3 py-1 rounded-lg font-bold">Esporta CSV</button>
+                <button onclick="caricaDatabase()" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1 rounded-lg font-bold">Aggiorna</button>
                 <button onclick="svuotaTaps()" class="text-xs bg-red-100 text-ti-red px-3 py-1 rounded-lg font-bold">Svuota registro</button>
               </div>
             </div>
 
-            <!-- Generatore QR dedicato per ogni treno -->
             <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 mb-4 flex flex-col sm:flex-row items-center gap-4">
               <div class="flex-grow space-y-2 w-full">
                 <label class="block text-[11px] font-bold uppercase text-slate-600">Seleziona Treno per generare il suo QR Code univoco</label>
                 <div class="flex flex-wrap gap-2">
                   <select id="admin-qr-treno" onchange="generaQRTreno()" class="flex-grow border rounded-lg p-2 text-xs font-bold bg-white"></select>
                   <button type="button" onclick="generaQRTreno()" class="bg-[#00685E] text-white px-3 py-2 rounded-lg text-xs font-bold">Genera QR</button>
-                  <button type="button" onclick="scaricaQRTrenoPNG()" class="bg-slate-800 hover:bg-black text-white px-3 py-2 rounded-lg text-xs font-bold">⬇ PNG</button>
+                  <button type="button" onclick="scaricaQRTrenoPNG()" class="bg-slate-800 hover:bg-black text-white px-3 py-2 rounded-lg text-xs font-bold">PNG</button>
+                  <button type="button" onclick="stampaCartelloQRTreno()" class="bg-ti-red hover:bg-ti-red-dark text-white px-3 py-2 rounded-lg text-xs font-bold">Stampa QR</button>
                 </div>
                 <p id="admin-qr-url" class="text-[10px] text-slate-500 break-all font-mono"></p>
               </div>
               <canvas id="qr-treno-canvas" class="border bg-white p-2 rounded-xl"></canvas>
             </div>
 
-            <!-- Riepilogo chi ha fatto solo il 1° Tap -->
-            <div id="admin-riepilogo-tap-aperti" class="mb-4"></div>
-
-            <!-- Elenco cronologico di ogni singolo Tap con treno e posizione GPS -->
+            <div id="admin-riepilogo-tap-aperti" class="mb-3"></div>
+            <div id="admin-riepilogo-tap-completi" class="mb-4"></div>
             <div id="admin-lista-taps" class="space-y-2 text-xs max-h-96 overflow-y-auto"></div>
           </div>
         </div>
 
-        <!-- SOTTOSEZIONE B: TRAFFICO FERROVIARIO -->
         <div id="admin-panel-traffico" class="hidden space-y-6">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <!-- 1. STAZIONI -->
             <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
               <h3 class="font-bold text-base mb-3 border-b pb-2">1. Stazioni e Fermate</h3>
               <div class="flex gap-2 mb-4">
@@ -404,7 +557,6 @@
               <div id="admin-lista-stazioni" class="flex flex-wrap gap-2"></div>
             </div>
 
-            <!-- 2. LOGO -->
             <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
               <h3 class="font-bold text-base mb-3 border-b pb-2">2. Logo Ufficiale Feudalia</h3>
               <p class="text-xs text-slate-500 mb-3">Carica l'immagine del logo: verrà mostrata nell'intestazione e stampata su tutti i biglietti PDF.</p>
@@ -412,7 +564,6 @@
             </div>
           </div>
 
-          <!-- 3. AVVISI INFOMOBILITÀ -->
           <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
             <h3 class="font-bold text-base mb-3 border-b pb-2">3. Comunicato Infomobilità</h3>
             <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
@@ -422,13 +573,12 @@
                 <option value="Allerta">Allerta / Ritardi (Giallo)</option>
                 <option value="Urgente">Urgente / Interruzione (Rosso)</option>
               </select>
-              <button onclick="aggiungiAvviso()" class="bg-slate-800 hover:bg-black text-white font-bold py-2.5 rounded-xl text-sm">Pubblica Avviso</button>
+              <button onclick="aggiungiAvviso()" class="bg-slate-800 hover:black text-white font-bold py-2.5 rounded-xl text-sm">Pubblica Avviso</button>
             </div>
             <textarea id="avviso-testo" rows="2" placeholder="Testo dell'avviso ai viaggiatori..." class="w-full border rounded-xl p-2.5 text-sm mb-4"></textarea>
             <div id="admin-lista-avvisi" class="space-y-2 text-sm"></div>
           </div>
 
-          <!-- 4. PROGRAMMAZIONE TRENI -->
           <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
             <h3 class="font-bold text-base mb-3 border-b pb-2">4. Inserisci Nuova Corsa Treno</h3>
             <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mb-4 text-sm">
@@ -452,15 +602,15 @@
                 <input type="date" id="treno-data" class="w-full border rounded-xl p-2.5" />
               </div>
               <div>
-                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Stazione Partenza *</label>
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Stazione Partenza (€ 0.00) *</label>
                 <select id="treno-partenza" class="w-full border rounded-xl p-2.5 bg-slate-50"></select>
               </div>
               <div>
-                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Stazione Arrivo *</label>
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Stazione Arrivo Finale *</label>
                 <select id="treno-arrivo" class="w-full border rounded-xl p-2.5 bg-slate-50"></select>
               </div>
               <div>
-                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Tariffa Base (€) *</label>
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Tariffa Intera Tratta (€) *</label>
                 <input type="number" step="0.10" id="treno-prezzo" placeholder="Es. 5.80" class="w-full border rounded-xl p-2.5" />
               </div>
               <div>
@@ -468,15 +618,55 @@
                 <input type="time" id="treno-ora-p" class="w-full border rounded-xl p-2.5" />
               </div>
               <div>
-                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Orario Arrivo *</label>
+                <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Orario Arrivo Finale *</label>
                 <input type="time" id="treno-ora-a" class="w-full border rounded-xl p-2.5" />
               </div>
             </div>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-4">
+              <div class="mb-3">
+                <h4 class="font-bold text-xs uppercase text-slate-700">Fermate Intermedie (in ordine di percorrenza)</h4>
+                <p class="text-[11px] text-slate-500">Partenza iniziale = € 0.00 • Arrivo finale = Tariffa Intera Tratta inserita sopra.</p>
+              </div>
+
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end text-xs">
+                <div class="sm:col-span-4">
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Fermata Intermedia</label>
+                  <select id="fermata-stazione" class="w-full border rounded-lg p-2 bg-white font-semibold"></select>
+                </div>
+
+                <div class="sm:col-span-3">
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Orario Fermata</label>
+                  <input type="time" id="fermata-ora" class="w-full border rounded-lg p-2 bg-white" />
+                </div>
+
+                <div class="sm:col-span-2 flex items-center pb-2">
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-slate-700">
+                    <input type="checkbox" id="fermata-nd" onchange="toggleFermataND()" class="rounded text-ti-red" />
+                    <span>ND</span>
+                  </label>
+                </div>
+
+                <div class="sm:col-span-3">
+                  <label class="block text-[10px] font-bold uppercase text-slate-500 mb-1">Prezzo da Partenza (€)</label>
+                  <input type="number" step="0.10" min="0" id="fermata-prezzo" placeholder="Es. 2.50" class="w-full border rounded-lg p-2 bg-white" />
+                </div>
+              </div>
+
+              <div class="mt-3 flex justify-end">
+                <button type="button" onclick="aggiungiFermataTemp()" class="bg-slate-800 hover:bg-black text-white text-xs font-bold px-4 py-2 rounded-lg">
+                  + Aggiungi Fermata
+                </button>
+              </div>
+
+              <div id="admin-lista-fermate-temp" class="mt-3 space-y-1.5"></div>
+            </div>
+
             <button onclick="aggiungiTreno()" class="bg-ti-red hover:bg-ti-red-dark text-white font-bold px-6 py-2.5 rounded-full shadow text-sm">
               + Pubblica Treno
             </button>
 
-            <h4 class="font-bold text-sm mt-6 mb-3 border-t pt-4">Treni in Orario (Modifica Stato / Ritardo o Elimina)</h4>
+            <h4 class="font-bold text-sm mt-6 mb-3 border-t pt-4">Treni in Orario (Modifica Stato / Ritardo / Motivo / Corsa o Elimina)</h4>
             <div id="admin-lista-treni" class="space-y-2"></div>
           </div>
         </div>
@@ -487,8 +677,11 @@
 
   <!-- FOOTER -->
   <footer class="bg-[#1F242B] text-slate-400 text-xs py-6 mt-12 border-t border-slate-800">
-    <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row justify-between items-center gap-3">
-      <span>© Ferrovie dello Stato di Feudalia — Tutti i diritti riservati</span>
+    <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+      <div>
+        <div class="text-slate-200 font-semibold">Ferrovie dello Stato Feudale di Sarone - Tutti i diritti sono riservati</div>
+        <div class="text-slate-400 text-[11px] mt-0.5">Sito ironico</div>
+      </div>
       <div class="flex flex-wrap gap-4">
         <button onclick="naviga('cerca')" class="hover:text-white">Cerca Viaggio</button>
         <button onclick="naviga('viaggi')" class="hover:text-white">I miei Viaggi</button>
@@ -500,17 +693,17 @@
 
   <!-- MODALE ACQUISTO -->
   <div id="modale-acquisto" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border-t-4 border-ti-red">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border-t-4 border-ti-red max-h-[90vh] overflow-y-auto">
       <h3 class="text-lg font-black mb-1">Dati Passeggero e Pagamento</h3>
-      <p id="modale-dettagli" class="text-xs text-slate-600 bg-slate-100 p-3 rounded-xl mb-4 leading-relaxed"></p>
+      <div id="modale-dettagli" class="text-xs text-slate-600 bg-slate-100 p-3 rounded-xl mb-4 leading-relaxed"></div>
 
       <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Nome e Cognome del Viaggiatore *</label>
       <input type="text" id="nome-passeggero" placeholder="Es. Mario Rossi" class="w-full border-2 border-slate-200 focus:border-ti-red outline-none rounded-xl p-3 mb-4" />
 
       <label class="block text-[11px] font-bold uppercase text-slate-500 mb-1">Modalità di Pagamento *</label>
       <select id="metodo-pagamento" class="w-full border-2 border-slate-200 focus:border-ti-red outline-none rounded-xl p-3 mb-2 bg-white text-sm font-semibold">
-        <option value="attesa">💳 Paga ora (attesa approvazione Sala Operativa per PDF)</option>
-        <option value="bordo">🚆 Paga a bordo del treno al Controllore</option>
+        <option value="attesa">Paga ora (attesa approvazione Sala Operativa per PDF)</option>
+        <option value="bordo">Paga a bordo del treno al Controllore</option>
       </select>
       <p class="text-[11px] text-slate-500 mb-4">
         Dopo l'invio, il biglietto apparirà in <strong>I miei Viaggi</strong>. Il PDF sarà scaricabile non appena il pagamento verrà convalidato.
@@ -525,15 +718,82 @@
     </div>
   </div>
 
+  <!-- MODALE DETTAGLI FERMATE TABELLONE -->
+  <div id="modale-fermate-tabellone" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border-t-4 border-ti-red max-h-[85vh] overflow-y-auto">
+      <div class="flex justify-between items-start gap-3 border-b border-slate-200 pb-3 mb-4">
+        <div>
+          <span class="text-[10px] font-black uppercase tracking-wider text-ti-red">Itinerario e Fermate</span>
+          <h3 id="modale-fermate-titolo" class="text-lg font-black text-slate-900"></h3>
+          <p id="modale-fermate-sottotitolo" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <button onclick="chiudiModaleFermate()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 font-bold text-slate-600">X</button>
+      </div>
+      <div id="modale-fermate-contenuto"></div>
+    </div>
+  </div>
+
+  <!-- MODALE MODIFICA CORSA TRENO (ADMIN) -->
+  <div id="modale-modifica-treno" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border-t-4 border-[#00685E] space-y-3 text-xs">
+      <h3 class="text-base font-black text-slate-900">Modifica Corsa Treno</h3>
+      <input type="hidden" id="edit-treno-id" />
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block font-bold text-slate-500 mb-1">Categoria</label>
+          <select id="edit-treno-cat" class="w-full border rounded-lg p-2 bg-slate-50 font-bold">
+            <option value="R">R</option>
+            <option value="RV">RV</option>
+            <option value="IC">IC</option>
+            <option value="ICN">ICN</option>
+            <option value="EC">EC</option>
+            <option value="AV">AV</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-500 mb-1">Numero</label>
+          <input type="text" id="edit-treno-num" class="w-full border rounded-lg p-2" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-500 mb-1">Data</label>
+          <input type="date" id="edit-treno-data" class="w-full border rounded-lg p-2" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-500 mb-1">Tariffa (€)</label>
+          <input type="number" step="0.10" id="edit-treno-prezzo" class="w-full border rounded-lg p-2" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-500 mb-1">Ora Partenza</label>
+          <input type="time" id="edit-treno-ora-p" class="w-full border rounded-lg p-2" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-500 mb-1">Ora Arrivo</label>
+          <input type="time" id="edit-treno-ora-a" class="w-full border rounded-lg p-2" />
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button onclick="chiudiModaleModificaTreno()" class="px-4 py-2 rounded-lg border font-bold">Annulla</button>
+        <button onclick="salvaModificaTreno()" class="px-4 py-2 rounded-lg bg-[#00685E] text-white font-bold">Salva Modifiche</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AREA STAMPA CARTELLO QR -->
+  <div id="area-stampa-qr" class="hidden p-8 text-center">
+    <div id="stampa-qr-intestazione" class="text-xl font-black text-slate-900 mb-2"></div>
+    <div id="stampa-qr-dettagli" class="text-sm text-slate-600 mb-4"></div>
+    <img id="stampa-qr-img" alt="QR Treno" class="w-56 h-56 mx-auto border p-2" />
+  </div>
+
   <canvas id="qr-canvas" class="hidden"></canvas>
 
   <script>
-    // =========================================================================
-    // INCOLLA QUI SOTTO L'URL DELLA TUA APP WEB DI GOOGLE APPS SCRIPT
-    // =========================================================================
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzmuM_1qXFPQmJKD3mv-tYyYhZzsXBuP6vMfcFyAzKYl9qcw57HoPCLh2VAGzYdsSKGWg/exec";
 
     const STORAGE_KEY_BIGLIETTI = "feudalia_miei_biglietti_v2";
+    const MINUTI_CAMBIO_MIN = 0;
+    const MINUTI_CAMBIO_MAX = 360;
+
     let db = { stazioni: [], treni: [], avvisi: [], biglietti: [], taps: [], logoBase64: "" };
     let html5QrCode = null;
     let tapQrScanner = null;
@@ -543,17 +803,157 @@
     let trenoRitornoSelezionato = null;
     let tipoViaggio = "andata";
     let faseSelezioneAR = "andata";
-
-    // Treno agganciato dal QR code scansionato per Tap & Tap
+    let fermateTempTreno = [];
+    let soluzioniCorrentiMap = {};
     let tapTrenoCorrente = { id: "", label: "" };
+    let filtroCategoriaCorrente = "";
+    let storicoControlliTurno = [];
 
-    // Orologio live
+    // Helper frecce vettoriali stile Trenitalia per l'interfaccia web
+    function frecciaHTML(extraClass = "w-3.5 h-3.5 text-ti-red") {
+      return `<svg class="inline-block align-middle mx-1 shrink-0 ${extraClass}" viewBox="0 0 20 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 6h16"/><path d="M13 2l4 4-4 4"/></svg>`;
+    }
+
+    function frecciaSinistraHTML(extraClass = "w-3.5 h-3.5") {
+      return `<svg class="inline-block align-middle mr-1 shrink-0 ${extraClass}" viewBox="0 0 20 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 6H3"/><path d="M7 2L3 6l4 4"/></svg>`;
+    }
+
+    function frecciaDoppioSensoHTML(extraClass = "w-4 h-4") {
+      return `<svg class="inline-block align-middle mx-1 shrink-0 ${extraClass}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10h14l-4-4"/><path d="M17 14H3l4 4"/></svg>`;
+    }
+
+    function formattaTestoConFrecceHTML(testo) {
+      if (typeof testo !== "string") return "";
+      const pulito = normalizzaSarone(testo);
+      return escapeHTML(pulito)
+        .replace(/&lt;-&gt;/g, frecciaDoppioSensoHTML("w-3.5 h-3.5 text-ti-red"))
+        .replace(/-&gt;/g, frecciaHTML("w-3.5 h-3.5 text-ti-red"))
+        .replace(/»/g, frecciaHTML("w-3.5 h-3.5 text-ti-red"));
+    }
+
+    function normalizzaSarone(testo) {
+      if (typeof testo !== "string") return testo;
+      return testo
+        .replace(/\bsarone\b/g, "Sarone")
+        .replace(/→/g, "->")
+        .replace(/⇄/g, "<->");
+    }
+
+    function pulisciTestoPDF(str) {
+      return String(str || "")
+        .replace(/→/g, "-")
+        .replace(/⇄/g, "-")
+        .replace(/->/g, "-")
+        .replace(/<->/g, "-")
+        .replace(/»/g, "-")
+        .replace(/•/g, "-")
+        .replace(/[^\x20-\x7EÀ-ÿ€]/g, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    // Disegna una freccia vettoriale nitida direttamente nel canvas PDF di jsPDF
+    function disegnaFrecciaPDF(doc, x1, y, x2, r = 100, g = 116, b = 139) {
+      if (x2 <= x1 + 2) return;
+      const headLen = 1.6;
+      const headHalfH = 0.85;
+      const lineEnd = x2 - headLen;
+
+      doc.setDrawColor(r, g, b);
+      doc.setFillColor(r, g, b);
+      doc.setLineWidth(0.32);
+      doc.line(x1, y, lineEnd, y);
+      doc.triangle(x2, y, lineEnd, y - headHalfH, lineEnd, y + headHalfH, "F");
+    }
+
+    function normalizzaKeyStazione(nome) {
+      return normalizzaSarone(String(nome || "")).trim().toLowerCase();
+    }
+
+    function stessaStazione(s1, s2) {
+      if (!s1 || !s2) return false;
+      return normalizzaKeyStazione(s1) === normalizzaKeyStazione(s2);
+    }
+
+    function isOraValida(oraStr) {
+      if (!oraStr) return false;
+      const clean = String(oraStr).trim().toUpperCase();
+      if (clean === "" || clean === "ND" || !clean.includes(":")) return false;
+      const [h, m] = clean.split(":").map(Number);
+      return !isNaN(h) && !isNaN(m);
+    }
+
+    function normalizzaOraDisplay(oraStr) {
+      return isOraValida(oraStr) ? String(oraStr).trim() : "ND";
+    }
+
+    function escapeHTML(str) {
+      if (typeof str !== "string") return "";
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function isStatoConMotivo(stato) {
+      if (!stato) return false;
+      return stato === "Cancellato" || stato.startsWith("Ritardo");
+    }
+
+    function getDicituraMotivo(treno) {
+      const motivo = normalizzaSarone((treno.motivoStato || "").trim());
+      if (!isStatoConMotivo(treno.stato) || !motivo) return "";
+      return `Per: ${motivo}`;
+    }
+
+    function oraInMinuti(oraStr) {
+      if (!isOraValida(oraStr)) return null;
+      const [h, m] = String(oraStr).trim().split(":").map(Number);
+      return h * 60 + m;
+    }
+
+    function formattaMinutiAttesa(minuti) {
+      if (minuti === null || minuti === undefined || isNaN(minuti)) return "ND";
+      const h = Math.floor(minuti / 60);
+      const m = minuti % 60;
+      return h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${m} min`;
+    }
+
+    function trenoArrivatoPassato(treno) {
+      if (!treno || !treno.dataViaggio) return false;
+      if (!isOraValida(treno.oraA)) {
+        return treno.dataViaggio < getOggiISO();
+      }
+      const [anno, mese, giorno] = treno.dataViaggio.split("-").map(Number);
+      const [oreA, minA] = String(treno.oraA).trim().split(":").map(Number);
+      if ([anno, mese, giorno, oreA, minA].some(isNaN)) return false;
+
+      const dataArrivo = new Date(anno, mese - 1, giorno, oreA, minA, 0);
+
+      if (isOraValida(treno.oraP)) {
+        const [oreP, minP] = String(treno.oraP).trim().split(":").map(Number);
+        if (!isNaN(oreP) && !isNaN(minP)) {
+          if (oreA * 60 + minA < oreP * 60 + minP) {
+            dataArrivo.setDate(dataArrivo.getDate() + 1);
+          }
+        }
+      }
+
+      return new Date().getTime() > dataArrivo.getTime();
+    }
+
     setInterval(() => {
       const now = new Date();
       document.getElementById("orologio-live").innerText = now.toLocaleDateString("it-IT") + " • " + now.toLocaleTimeString("it-IT");
     }, 1000);
 
-    // Helper data odierna YYYY-MM-DD in ora locale
+    setInterval(() => {
+      if (db && Array.isArray(db.treni) && db.treni.length > 0) {
+        renderTabellone();
+      }
+    }, 60000);
+
     function getOggiISO() {
       const d = new Date();
       const y = d.getFullYear();
@@ -566,13 +966,74 @@
     document.getElementById("ricerca-data").min = getOggiISO();
     document.getElementById("treno-data").value = getOggiISO();
 
+    function impostaFiltroCategoria(cat) {
+      filtroCategoriaCorrente = cat;
+      document.querySelectorAll(".cat-filter-btn").forEach(btn => {
+        const attiva = (btn.getAttribute("data-cat") || "") === cat;
+        btn.className = attiva
+          ? "cat-filter-btn px-2.5 py-1 rounded-full font-bold bg-slate-900 text-white"
+          : "cat-filter-btn px-2.5 py-1 rounded-full font-bold bg-slate-100 text-slate-700 hover:bg-slate-200";
+      });
+      cercaTreni();
+    }
+
+    function passaFiltroExtra(sol) {
+      const soloDiretti = document.getElementById("filtro-solo-diretti")?.checked;
+      if (soloDiretti && sol.numeroCambi > 0) return false;
+
+      if (filtroCategoriaCorrente) {
+        const matchCat = sol.tratte.some(tr => tr.treno.categoria === filtroCategoriaCorrente);
+        if (!matchCat) return false;
+      }
+
+      const fascia = document.getElementById("filtro-fascia")?.value || "tutte";
+      if (fascia !== "tutte" && isOraValida(sol.oraP)) {
+        const oraNum = parseInt(String(sol.oraP).split(":")[0], 10);
+        if (!isNaN(oraNum)) {
+          if (fascia === "mattina" && (oraNum < 0 || oraNum > 11)) return false;
+          if (fascia === "pomeriggio" && (oraNum < 12 || oraNum > 17)) return false;
+          if (fascia === "sera" && oraNum < 18) return false;
+        }
+      }
+      return true;
+    }
+
+    function copiaRiepilogoSoluzione(uid) {
+      const sol = soluzioniCorrentiMap[uid];
+      if (!sol) return;
+
+      const righeTratte = sol.tratte.map((tr, idx) => {
+        const t = tr.treno;
+        const motivo = getDicituraMotivo(t);
+        const prefisso = sol.tratte.length > 1 ? `Tratta ${idx + 1}: ` : "";
+        return `${prefisso}${t.categoria} ${t.numero} • ${tr.partenza} (${tr.oraP}) » ${tr.arrivo} (${tr.oraA}) • Stato: ${t.stato}${motivo ? " (" + motivo + ")" : ""}`;
+      });
+
+      const testo = [
+        `Ferrovie dello Stato Feudale di Sarone`,
+        `Data: ${formattaData(sol.dataViaggio)}`,
+        ...righeTratte,
+        sol.numeroCambi > 0 ? `Cambio a: ${sol.stazioneCambio} (attesa: ${formattaMinutiAttesa(sol.attesaCambioMin)})` : `Soluzione diretta`,
+        `Percorrenza: ${calcolaDurata(sol.oraP, sol.oraA)}`,
+        `Tariffa totale: EUR ${Number(sol.prezzo).toFixed(2)}`
+      ].join("\n");
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(testo).then(() => alert("Riepilogo viaggio copiato negli appunti.")).catch(() => alert(testo));
+      } else {
+        alert(testo);
+      }
+    }
+
     function aggiornaBoxTrenoTap() {
       const infoEl = document.getElementById("tap-treno-info");
       const avvisoEl = document.getElementById("tap-treno-avviso");
       const btnEl = document.getElementById("btn-registra-tap");
 
       if (tapTrenoCorrente.id || tapTrenoCorrente.label) {
-        infoEl.innerText = tapTrenoCorrente.label || `Treno ID ${tapTrenoCorrente.id}`;
+        infoEl.innerHTML = tapTrenoCorrente.label
+          ? formattaTestoConFrecceHTML(tapTrenoCorrente.label)
+          : `Treno ID ${escapeHTML(tapTrenoCorrente.id)}`;
         avvisoEl.innerText = "QR Code del treno riconosciuto. Inserisci il tuo nome e registra il Tap.";
         avvisoEl.className = "text-[11px] text-[#00685E] font-bold mt-1";
         btnEl.disabled = false;
@@ -593,7 +1054,7 @@
       if (tapId || tapLabel) {
         tapTrenoCorrente = {
           id: tapId || "",
-          label: tapLabel ? decodeURIComponent(tapLabel) : ""
+          label: tapLabel ? normalizzaSarone(decodeURIComponent(tapLabel)) : ""
         };
       }
       aggiornaBoxTrenoTap();
@@ -602,6 +1063,7 @@
       if (nomeSalvato) document.getElementById("tap-passeggero").value = nomeSalvato;
 
       renderBigliettiLocali();
+      renderFermateTempAdmin();
       await caricaDatabase();
 
       if (tapId || tapLabel) {
@@ -609,7 +1071,6 @@
       }
     };
 
-    // ==================== NAVIGAZIONE ====================
     function naviga(pagina) {
       if (pagina !== "taptap") fermaScannerTapQR();
       if (pagina !== "controllore") fermaScannerQR();
@@ -634,6 +1095,10 @@
         activeBtn.className = "nav-btn px-3 py-2 rounded-full text-xs font-bold bg-[#00685E] text-white transition";
       } else {
         activeBtn.className = "nav-btn px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold bg-ti-red text-white shadow-sm transition flex items-center gap-1.5";
+      }
+
+      if (pagina === "tabellone") {
+        renderTabellone();
       }
 
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -661,10 +1126,9 @@
       a.value = temp;
     }
 
-    // ==================== DATABASE GOOGLE SHEETS ====================
     async function caricaDatabase() {
       if (SCRIPT_URL.includes("INCOLLA_QUI")) {
-        alert("⚠️ Inserisci l'URL di Google Apps Script nel codice HTML prima di iniziare!");
+        alert("Inserisci l'URL di Google Apps Script nel codice HTML prima di iniziare.");
         return;
       }
       mostraLoader(true);
@@ -672,16 +1136,53 @@
         const res = await fetch(SCRIPT_URL, { redirect: "follow" });
         const data = await res.json();
         db = {
-          stazioni: data.stazioni || [],
-          treni: data.treni || [],
-          avvisi: data.avvisi || [],
-          biglietti: data.biglietti || [],
-          taps: data.taps || [],
+          stazioni: (data.stazioni || []).map(s => normalizzaSarone(String(s).trim())),
+          treni: (data.treni || []).map(t => ({
+            ...t,
+            partenza: normalizzaSarone(String(t.partenza || "").trim()),
+            arrivo: normalizzaSarone(String(t.arrivo || "").trim()),
+            oraP: normalizzaOraDisplay(t.oraP),
+            oraA: normalizzaOraDisplay(t.oraA),
+            motivoStato: normalizzaSarone(t.motivoStato || ""),
+            fermate: Array.isArray(t.fermate)
+              ? t.fermate.map(f => ({
+                  ...f,
+                  stazione: normalizzaSarone(String(f.stazione || "").trim()),
+                  ora: f.nd ? "ND" : normalizzaOraDisplay(f.ora),
+                  nd: Boolean(f.nd || !isOraValida(f.ora))
+                }))
+              : []
+          })),
+          avvisi: (data.avvisi || []).map(a => ({
+            ...a,
+            titolo: normalizzaSarone(a.titolo),
+            testo: normalizzaSarone(a.testo)
+          })),
+          biglietti: (data.biglietti || []).map(b => ({
+            ...b,
+            partenza: normalizzaSarone(b.partenza),
+            arrivo: normalizzaSarone(b.arrivo),
+            tratte: Array.isArray(b.tratte)
+              ? b.tratte.map(tr => ({
+                  ...tr,
+                  partenza: normalizzaSarone(tr.partenza),
+                  arrivo: normalizzaSarone(tr.arrivo)
+                }))
+              : undefined
+          })),
+          taps: (data.taps || []).map(tp => ({
+            ...tp,
+            treno: normalizzaSarone(tp.treno)
+          })),
           logoBase64: data.logoBase64 || ""
         };
         mieiBigliettiLocali = mieiBigliettiLocali.map(loc => {
           const aggiornato = db.biglietti.find(rem => rem.pnr === loc.pnr);
-          return aggiornato ? aggiornato : loc;
+          return aggiornato ? aggiornato : {
+            ...loc,
+            partenza: normalizzaSarone(loc.partenza),
+            arrivo: normalizzaSarone(loc.arrivo)
+          };
         });
         localStorage.setItem(STORAGE_KEY_BIGLIETTI, JSON.stringify(mieiBigliettiLocali));
         renderBigliettiLocali();
@@ -693,7 +1194,7 @@
         }
         aggiornaInterfaccia();
       } catch (err) {
-        console.error(err);
+        console.error("Errore caricaDatabase:", err);
         alert("Errore di connessione con il database Google Fogli.");
       }
       mostraLoader(false);
@@ -712,12 +1213,13 @@
         });
         const risultato = await res.json();
         if (risultato.errore) {
-          alert("❌ " + risultato.errore);
+          alert(risultato.errore);
           logoutAdmin();
         } else {
           aggiornaInterfaccia();
         }
       } catch (err) {
+        console.error("Errore salvaDatabase:", err);
         alert("Errore durante il salvataggio.");
       }
       mostraLoader(false);
@@ -727,29 +1229,213 @@
       document.getElementById("loader").classList.toggle("hidden", !stato);
     }
 
-    // ==================== LOGICA VENDIBILITÀ (< 5 MINUTI) ====================
-    function verificaVendibilita(treno) {
-      if (treno.stato === "Cancellato") {
-        return { vendibile: false, motivo: "Treno cancellato" };
-      }
-      const adesso = new Date();
-      const [anno, mese, giorno] = treno.dataViaggio.split("-").map(Number);
-      const [ore, minuti] = treno.oraP.split(":").map(Number);
-      const dataPartenza = new Date(anno, mese - 1, giorno, ore, minuti, 0);
+    function getItinerarioCompletoTreno(treno) {
+      const intermedie = Array.isArray(treno.fermate) ? treno.fermate : [];
+      const oraOrigine = normalizzaOraDisplay(treno.oraP);
+      const oraCapolinea = normalizzaOraDisplay(treno.oraA);
 
-      const diffMinuti = (dataPartenza.getTime() - adesso.getTime()) / (1000 * 60);
-      if (diffMinuti < 5) {
+      return [
+        {
+          stazione: normalizzaSarone(String(treno.partenza || "").trim()),
+          ora: oraOrigine,
+          nd: !isOraValida(oraOrigine),
+          prezzoDaPartenza: 0,
+          tipo: "origine"
+        },
+        ...intermedie.map(f => {
+          const oraF = f.nd ? "ND" : normalizzaOraDisplay(f.ora);
+          return {
+            stazione: normalizzaSarone(String(f.stazione || "").trim()),
+            ora: oraF,
+            nd: Boolean(f.nd || !isOraValida(oraF)),
+            prezzoDaPartenza: Number(f.prezzoDaPartenza || 0),
+            tipo: "intermedia"
+          };
+        }),
+        {
+          stazione: normalizzaSarone(String(treno.arrivo || "").trim()),
+          ora: oraCapolinea,
+          nd: !isOraValida(oraCapolinea),
+          prezzoDaPartenza: Number(treno.prezzo || 0),
+          tipo: "capolinea"
+        }
+      ];
+    }
+
+    function renderTimelineTrenitalia(treno, idxSalita = null, idxDiscesa = null) {
+      const punti = getItinerarioCompletoTreno(treno);
+      const dicituraMotivo = getDicituraMotivo(treno);
+
+      return `
+      <div class="bg-slate-50/90 border border-slate-200 rounded-xl p-4 mt-3">
+        <div class="flex flex-wrap justify-between items-center gap-2 pb-2.5 mb-3 border-b border-slate-200 text-xs">
+          <div class="font-bold text-slate-800 flex flex-wrap items-center">
+            <span>Treno <span class="text-ti-red font-black">${treno.categoria} ${treno.numero}</span></span>
+            <span class="text-slate-500 font-normal ml-1.5 inline-flex items-center">(${escapeHTML(normalizzaSarone(treno.partenza))} ${frecciaHTML("w-3 h-3 text-slate-400")} ${escapeHTML(normalizzaSarone(treno.arrivo))})</span>
+          </div>
+          <span class="text-[11px] font-semibold text-slate-500">${punti.length} fermate totali</span>
+        </div>
+
+        ${dicituraMotivo ? `
+          <div class="mb-3 px-3 py-2 rounded-lg text-xs font-bold ${treno.stato === 'Cancellato' ? 'bg-red-100 text-red-900 border border-red-200' : 'bg-amber-100 text-amber-900 border border-amber-200'}">
+            ${treno.stato} — ${escapeHTML(dicituraMotivo)}
+          </div>
+        ` : ''}
+
+        <div class="relative pl-1">
+          ${punti.map((punto, idx) => {
+            const isFirst = idx === 0;
+            const isLast = idx === punti.length - 1;
+            const isSalita = idxSalita !== null && idx === idxSalita;
+            const isDiscesa = idxDiscesa !== null && idx === idxDiscesa;
+            const inTratta = (idxSalita !== null && idxDiscesa !== null && idx >= idxSalita && idx <= idxDiscesa);
+            const evidenziato = isSalita || isDiscesa || (idxSalita === null && (isFirst || isLast));
+
+            const dotClass = (isSalita || isDiscesa)
+              ? "w-3.5 h-3.5 bg-ti-red border-2 border-white ring-2 ring-ti-red"
+              : (isFirst || isLast)
+                ? "w-3 h-3 bg-slate-800 border-2 border-white ring-2 ring-slate-800"
+                : inTratta
+                  ? "w-2.5 h-2.5 bg-ti-red/80 border-2 border-white"
+                  : "w-2.5 h-2.5 bg-white border-2 border-slate-400";
+
+            const lineClass = (!isLast)
+              ? (idxSalita !== null && idx >= idxSalita && idx < idxDiscesa ? "bg-ti-red" : "bg-slate-300")
+              : "";
+
+            return `
+            <div class="flex items-stretch gap-3 min-h-[38px]">
+              <div class="w-14 text-right font-mono text-xs pt-0.5 ${evidenziato ? 'font-black text-slate-900' : 'text-slate-500'}">
+                ${punto.ora}
+              </div>
+
+              <div class="flex flex-col items-center w-5">
+                <div class="rounded-full mt-1 z-10 ${dotClass}"></div>
+                ${!isLast ? `<div class="w-[2px] flex-grow my-0.5 ${lineClass}"></div>` : ''}
+              </div>
+
+              <div class="flex-grow pb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span class="text-xs ${evidenziato ? 'font-black text-slate-900' : 'font-semibold text-slate-700'}">
+                    ${escapeHTML(punto.stazione)}
+                  </span>
+                  ${isSalita ? `<span class="ml-2 text-[10px] font-black uppercase bg-ti-red text-white px-2 py-0.5 rounded-full">Partenza</span>` : ''}
+                  ${isDiscesa ? `<span class="ml-2 text-[10px] font-black uppercase bg-[#00685E] text-white px-2 py-0.5 rounded-full">Arrivo</span>` : ''}
+                  ${!isSalita && isFirst ? `<span class="ml-1.5 text-[10px] text-slate-400 font-semibold">(Origine)</span>` : ''}
+                  ${!isDiscesa && isLast ? `<span class="ml-1.5 text-[10px] text-slate-400 font-semibold">(Capolinea)</span>` : ''}
+                </div>
+                <span class="text-[11px] font-mono text-slate-400">
+                  € ${Number(punto.prezzoDaPartenza).toFixed(2)}
+                </span>
+              </div>
+            </div>`;
+          }).join("")}
+        </div>
+      </div>`;
+    }
+
+    function renderDettagliSoluzioneCompleta(sol) {
+      if (sol.tratte.length === 1) {
+        const tr = sol.tratte[0];
+        return renderTimelineTrenitalia(tr.treno, tr.idxSalita, tr.idxDiscesa);
+      }
+
+      return sol.tratte.map((tr, idx) => {
+        const timelineHtml = renderTimelineTrenitalia(tr.treno, tr.idxSalita, tr.idxDiscesa);
+        const cambioBanner = idx < sol.tratte.length - 1
+          ? `<div class="my-2.5 bg-amber-50 border border-amber-300 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+               <div class="font-bold text-amber-950 flex items-center">
+                 ${frecciaDoppioSensoHTML("w-4 h-4 text-amber-700 mr-1.5")} Cambio treno a <span class="underline ml-1">${escapeHTML(tr.arrivo || sol.stazioneCambio)}</span>
+               </div>
+               <span class="font-mono font-bold text-amber-900">Tempo di coincidenza: ${formattaMinutiAttesa(sol.attesaCambioMin)}</span>
+             </div>`
+          : "";
+        return `
+          <div class="mt-2">
+            <div class="text-[11px] font-black uppercase tracking-wider text-slate-500 mt-2 flex flex-wrap items-center">
+              <span>Tratta ${idx + 1} di ${sol.tratte.length} • ${escapeHTML(tr.partenza)}</span>
+              ${frecciaHTML("w-3.5 h-3.5 text-ti-red")}
+              <span>${escapeHTML(tr.arrivo)} (Percorrenza: ${calcolaDurata(tr.oraP, tr.oraA)})</span>
+            </div>
+            ${timelineHtml}
+            ${cambioBanner}
+          </div>`;
+      }).join("");
+    }
+
+    function toggleDettagliRicerca(uid) {
+      const box = document.getElementById("dettagli-soluzione-" + uid);
+      const btn = document.getElementById("btn-dettagli-" + uid);
+      if (!box) return;
+      const aperto = !box.classList.contains("hidden");
+      box.classList.toggle("hidden", aperto);
+      if (btn) {
+        btn.innerHTML = aperto ? "Dettagli ▾" : "Chiudi dettagli ▴";
+      }
+    }
+
+    function apriDettagliTabellone(idTreno) {
+      const treno = db.treni.find(t => t.id === idTreno);
+      if (!treno) return;
+      const dicituraMotivo = getDicituraMotivo(treno);
+      document.getElementById("modale-fermate-titolo").innerHTML = `${treno.categoria} ${treno.numero} • ${escapeHTML(normalizzaSarone(treno.partenza))} ${frecciaHTML("w-4 h-4 text-ti-red")} ${escapeHTML(normalizzaSarone(treno.arrivo))}`;
+      document.getElementById("modale-fermate-sottotitolo").innerText = `Data: ${formattaData(treno.dataViaggio)} • Stato: ${treno.stato}${dicituraMotivo ? ' (' + dicituraMotivo + ')' : ''}`;
+      document.getElementById("modale-fermate-contenuto").innerHTML = renderTimelineTrenitalia(treno);
+      document.getElementById("modale-fermate-tabellone").classList.remove("hidden");
+    }
+
+    function chiudiModaleFermate() {
+      document.getElementById("modale-fermate-tabellone").classList.add("hidden");
+    }
+
+    function verificaVendibilitaSoluzione(sol) {
+      for (const tr of sol.tratte) {
+        if (tr.treno.stato === "Cancellato") {
+          const motivo = getDicituraMotivo(tr.treno);
+          return {
+            vendibile: false,
+            motivo: motivo
+              ? `Treno ${tr.treno.categoria} ${tr.treno.numero} cancellato — ${motivo}`
+              : `Treno ${tr.treno.categoria} ${tr.treno.numero} cancellato`
+          };
+        }
+      }
+
+      const oggi = getOggiISO();
+      if (sol.dataViaggio < oggi) {
         return {
           vendibile: false,
-          motivo: "Le soluzioni di viaggio non sono vendibili con anticipo inferiore ai 5 minuti"
+          motivo: "Data di viaggio già trascorsa"
         };
       }
+
+      const primaTratta = sol.tratte[0];
+      const oraUsata = isOraValida(primaTratta.oraP)
+        ? primaTratta.oraP
+        : (isOraValida(primaTratta.treno.oraP) ? primaTratta.treno.oraP : null);
+
+      if (oraUsata) {
+        const adesso = new Date();
+        const [anno, mese, giorno] = sol.dataViaggio.split("-").map(Number);
+        const [ore, minuti] = String(oraUsata).trim().split(":").map(Number);
+        const dataPartenza = new Date(anno, mese - 1, giorno, ore, minuti, 0);
+
+        const diffMinuti = (dataPartenza.getTime() - adesso.getTime()) / (1000 * 60);
+        if (diffMinuti < 5) {
+          return {
+            vendibile: false,
+            motivo: "Soluzione non acquistabile con anticipo inferiore a 5 minuti"
+          };
+        }
+      }
+
       return { vendibile: true, motivo: "" };
     }
 
     function calcolaDurata(oraP, oraA) {
-      const [h1, m1] = oraP.split(":").map(Number);
-      const [h2, m2] = oraA.split(":").map(Number);
+      if (!isOraValida(oraP) || !isOraValida(oraA)) return "ND";
+      const [h1, m1] = String(oraP).trim().split(":").map(Number);
+      const [h2, m2] = String(oraA).trim().split(":").map(Number);
       let diff = (h2 * 60 + m2) - (h1 * 60 + m1);
       if (diff < 0) diff += 24 * 60;
       const ore = Math.floor(diff / 60);
@@ -769,7 +1455,6 @@
       return `<span class="px-2 py-0.5 rounded text-xs font-black tracking-wider ${colori[cat] || 'bg-slate-700 text-white'}">${cat}</span>`;
     }
 
-    // ==================== RICERCA VIAGGIO (SOLO ANDATA & A/R) ====================
     function impostaTipoViaggio(tipo) {
       tipoViaggio = tipo;
       faseSelezioneAR = "andata";
@@ -798,10 +1483,202 @@
       cercaTreni();
     }
 
-    function getDataOraPartenza(treno) {
-      const [anno, mese, giorno] = treno.dataViaggio.split("-").map(Number);
-      const [ore, minuti] = treno.oraP.split(":").map(Number);
+    function getDataOraPartenza(dataViaggio, oraStr) {
+      const [anno, mese, giorno] = dataViaggio.split("-").map(Number);
+      if (!isOraValida(oraStr)) {
+        return new Date(anno, mese - 1, giorno, 23, 59, 59);
+      }
+      const [ore, minuti] = String(oraStr).trim().split(":").map(Number);
       return new Date(anno, mese - 1, giorno, ore, minuti, 0);
+    }
+
+    function costruisciTrattaSuTreno(treno, idxP, idxA) {
+      const punti = getItinerarioCompletoTreno(treno);
+      const ptSalita = punti[idxP];
+      const ptDiscesa = punti[idxA];
+      const prezzoCalcolato = Math.max(0, Number(ptDiscesa.prezzoDaPartenza) - Number(ptSalita.prezzoDaPartenza));
+
+      return {
+        treno,
+        partenza: ptSalita.stazione,
+        arrivo: ptDiscesa.stazione,
+        oraP: normalizzaOraDisplay(ptSalita.ora),
+        oraA: normalizzaOraDisplay(ptDiscesa.ora),
+        prezzo: Number(prezzoCalcolato.toFixed(2)),
+        idxSalita: idxP,
+        idxDiscesa: idxA
+      };
+    }
+
+    function trovaSoluzioneDirettaSuTreno(treno, pCercata, aCercata) {
+      const punti = getItinerarioCompletoTreno(treno);
+      let idxP = -1;
+      let idxA = -1;
+
+      if (!pCercata && !aCercata) {
+        idxP = 0;
+        idxA = punti.length - 1;
+      } else if (pCercata && !aCercata) {
+        idxP = punti.findIndex(pt => stessaStazione(pt.stazione, pCercata));
+        if (idxP === -1 || idxP === punti.length - 1) return null;
+        idxA = punti.length - 1;
+      } else if (!pCercata && aCercata) {
+        idxA = punti.findIndex(pt => stessaStazione(pt.stazione, aCercata));
+        if (idxA <= 0) return null;
+        idxP = 0;
+      } else {
+        idxP = punti.findIndex(pt => stessaStazione(pt.stazione, pCercata));
+        if (idxP === -1) return null;
+        idxA = punti.findIndex((pt, i) => i > idxP && stessaStazione(pt.stazione, aCercata));
+        if (idxA === -1) return null;
+      }
+
+      const tratta = costruisciTrattaSuTreno(treno, idxP, idxA);
+      return {
+        uid: `D_${treno.id}_${idxP}_${idxA}`,
+        dataViaggio: treno.dataViaggio,
+        partenza: tratta.partenza,
+        arrivo: tratta.arrivo,
+        oraP: tratta.oraP,
+        oraA: tratta.oraA,
+        prezzo: tratta.prezzo,
+        numeroCambi: 0,
+        stazioneCambio: "",
+        attesaCambioMin: 0,
+        tratte: [tratta]
+      };
+    }
+
+    function trovaSoluzioniConCambio(treniGiorno, pCercata, aCercata) {
+      if (!pCercata || !aCercata || stessaStazione(pCercata, aCercata)) return [];
+
+      const treniDirettiIds = new Set();
+      treniGiorno.forEach(t => {
+        if (trovaSoluzioneDirettaSuTreno(t, pCercata, aCercata)) {
+          treniDirettiIds.add(String(t.id));
+        }
+      });
+
+      const soluzioniCambio = [];
+
+      treniGiorno.forEach(t1 => {
+        const punti1 = getItinerarioCompletoTreno(t1);
+        const idxP1 = punti1.findIndex(pt => stessaStazione(pt.stazione, pCercata));
+        if (idxP1 === -1 || idxP1 >= punti1.length - 1) return;
+
+        for (let i1 = idxP1 + 1; i1 < punti1.length; i1++) {
+          const puntoCambio1 = punti1[i1];
+          const stazioneCambio = puntoCambio1.stazione;
+          if (stessaStazione(stazioneCambio, aCercata)) continue;
+
+          const minArrivo1 = oraInMinuti(puntoCambio1.ora);
+
+          treniGiorno.forEach(t2 => {
+            if (String(t2.id) === String(t1.id)) return;
+            if (treniDirettiIds.has(String(t1.id)) && treniDirettiIds.has(String(t2.id))) return;
+
+            const punti2 = getItinerarioCompletoTreno(t2);
+            const idxCambio2 = punti2.findIndex(pt => stessaStazione(pt.stazione, stazioneCambio));
+            if (idxCambio2 === -1 || idxCambio2 >= punti2.length - 1) return;
+
+            const idxA2 = punti2.findIndex((pt, k) => k > idxCambio2 && stessaStazione(pt.stazione, aCercata));
+            if (idxA2 === -1) return;
+
+            const puntoPartenza2 = punti2[idxCambio2];
+            const minPartenza2 = oraInMinuti(puntoPartenza2.ora);
+
+            let attesa = null;
+            if (minArrivo1 !== null && minPartenza2 !== null) {
+              attesa = minPartenza2 - minArrivo1;
+              if (attesa < MINUTI_CAMBIO_MIN || attesa > MINUTI_CAMBIO_MAX) return;
+            }
+
+            const tratta1 = costruisciTrattaSuTreno(t1, idxP1, i1);
+            const tratta2 = costruisciTrattaSuTreno(t2, idxCambio2, idxA2);
+            const prezzoTot = Number((tratta1.prezzo + tratta2.prezzo).toFixed(2));
+
+            soluzioniCambio.push({
+              uid: `C_${t1.id}_${idxP1}_${i1}__${t2.id}_${idxCambio2}_${idxA2}`,
+              dataViaggio: t1.dataViaggio,
+              partenza: tratta1.partenza,
+              arrivo: tratta2.arrivo,
+              oraP: tratta1.oraP,
+              oraA: tratta2.oraA,
+              prezzo: prezzoTot,
+              numeroCambi: 1,
+              stazioneCambio,
+              attesaCambioMin: attesa,
+              tratte: [tratta1, tratta2]
+            });
+          });
+        }
+      });
+
+      return soluzioniCambio;
+    }
+
+    function solPassaSogliaTemporale(sol, oraMinimaTimestamp) {
+      const oggi = getOggiISO();
+      if (sol.dataViaggio < oggi) return false;
+      if (sol.dataViaggio > oggi) return true;
+
+      if (isOraValida(sol.oraP)) {
+        return getDataOraPartenza(sol.dataViaggio, sol.oraP).getTime() > oraMinimaTimestamp;
+      }
+      const primaTratta = sol.tratte && sol.tratte[0];
+      if (primaTratta && isOraValida(primaTratta.treno.oraP)) {
+        return getDataOraPartenza(sol.dataViaggio, primaTratta.treno.oraP).getTime() > oraMinimaTimestamp;
+      }
+      return true;
+    }
+
+    function raccogliSoluzioniTratta(pCercata, aCercata, dataFiltro, oraMinimaTimestamp) {
+      const risultati = [];
+      const treniPerData = {};
+
+      db.treni.forEach(t => {
+        if (dataFiltro && t.dataViaggio !== dataFiltro) return;
+        if (!treniPerData[t.dataViaggio]) treniPerData[t.dataViaggio] = [];
+        treniPerData[t.dataViaggio].push(t);
+      });
+
+      Object.keys(treniPerData).sort().forEach(giorno => {
+        const treniGiorno = treniPerData[giorno];
+
+        treniGiorno.forEach(t => {
+          const solDir = trovaSoluzioneDirettaSuTreno(t, pCercata, aCercata);
+          if (!solDir) return;
+          if (!solPassaSogliaTemporale(solDir, oraMinimaTimestamp)) return;
+          if (passaFiltroExtra(solDir)) {
+            risultati.push(solDir);
+          }
+        });
+
+        if (pCercata && aCercata) {
+          const solCambi = trovaSoluzioniConCambio(treniGiorno, pCercata, aCercata);
+          solCambi.forEach(solC => {
+            if (!solPassaSogliaTemporale(solC, oraMinimaTimestamp)) return;
+            if (passaFiltroExtra(solC)) {
+              risultati.push(solC);
+            }
+          });
+        }
+      });
+
+      risultati.sort((a, b) => {
+        const oraSortA = isOraValida(a.oraP) ? a.oraP : "99:99";
+        const oraSortB = isOraValida(b.oraP) ? b.oraP : "99:99";
+        const cmpDataOra = (a.dataViaggio + oraSortA).localeCompare(b.dataViaggio + oraSortB);
+        if (cmpDataOra !== 0) return cmpDataOra;
+        return a.numeroCambi - b.numeroCambi;
+      });
+
+      return risultati;
+    }
+
+    function mostraTutteLeDateTratta() {
+      document.getElementById("ricerca-data").value = "";
+      cercaTreni();
     }
 
     function cercaTreni() {
@@ -813,7 +1690,7 @@
       const a = document.getElementById("ricerca-arrivo").value;
       const d = document.getElementById("ricerca-data").value;
       const dRitorno = document.getElementById("ricerca-data-ritorno").value;
-      const adesso = new Date();
+      const adessoTs = new Date().getTime();
 
       if (tipoViaggio === "ar" && (!p || !a)) {
         document.getElementById("titolo-ricerca").innerText = "Seleziona stazione di partenza e di arrivo per Andata e Ritorno";
@@ -821,38 +1698,40 @@
         return;
       }
 
-      const filtrati = db.treni.filter(t => {
-        const dataPartenza = getDataOraPartenza(t);
-        if (dataPartenza.getTime() <= adesso.getTime()) return false;
-        if (d && t.dataViaggio !== d) return false;
-        if (p && t.partenza !== p) return false;
-        if (a && t.arrivo !== a) return false;
-        return true;
-      });
+      const soluzioniAndata = raccogliSoluzioniTratta(p, a, d, adessoTs);
 
       if (tipoViaggio === "ar") {
-        const esistonoRitorni = db.treni.some(t => {
-          const dataPartenza = getDataOraPartenza(t);
-          if (dataPartenza.getTime() <= adesso.getTime()) return false;
-          if (dRitorno && t.dataViaggio !== dRitorno) return false;
-          if (t.partenza !== a || t.arrivo !== p) return false;
-          return true;
-        });
+        const soluzioniRitornoPossibili = raccogliSoluzioniTratta(a, p, dRitorno, adessoTs);
 
-        if (filtrati.length === 0 || !esistonoRitorni) {
-          document.getElementById("titolo-ricerca").innerText = `Andata e Ritorno: ${p} ⇄ ${a}`;
-          renderTreniRicerca([], "Non ci sono soluzioni per questo viaggio.");
+        if (soluzioniAndata.length === 0 || soluzioniRitornoPossibili.length === 0) {
+          document.getElementById("titolo-ricerca").innerHTML = `Andata e Ritorno: ${escapeHTML(p)} ${frecciaDoppioSensoHTML("w-4 h-4 text-ti-red")} ${escapeHTML(a)}`;
+          renderTreniRicerca([], "Non ci sono soluzioni per questo viaggio nella data selezionata.");
           return;
         }
 
-        document.getElementById("titolo-ricerca").innerText = `1/2 • Scegli il treno di ANDATA (${p} → ${a})`;
-      } else {
-        document.getElementById("titolo-ricerca").innerText = d
-          ? `Soluzioni per il ${formattaData(d)}`
-          : "Soluzioni di viaggio (Oggi e successivi)";
+        document.getElementById("titolo-ricerca").innerHTML = `1/2 • Scegli la soluzione di ANDATA (${escapeHTML(p)} ${frecciaHTML("w-4 h-4 text-ti-red")} ${escapeHTML(a)})`;
+        renderTreniRicerca(soluzioniAndata);
+        return;
       }
 
-      renderTreniRicerca(filtrati);
+      if (soluzioniAndata.length === 0 && d) {
+        const soluzioniAltreDate = raccogliSoluzioniTratta(p, a, "", adessoTs);
+        if (soluzioniAltreDate.length > 0) {
+          const primaDataDisponibile = soluzioniAltreDate[0].dataViaggio;
+          document.getElementById("titolo-ricerca").innerText = `Soluzioni per il ${formattaData(d)}`;
+          renderTreniRicerca(
+            [],
+            `Nessuna soluzione trovata per il ${formattaData(d)}. Ci sono ${soluzioniAltreDate.length} soluzion${soluzioniAltreDate.length === 1 ? 'e' : 'i'} in altre date (prima disponibile: ${formattaData(primaDataDisponibile)}). <button type="button" onclick="mostraTutteLeDateTratta()" class="ml-2 underline text-ti-red font-black">Mostra tutte le date</button>`
+          );
+          return;
+        }
+      }
+
+      document.getElementById("titolo-ricerca").innerText = d
+        ? `Soluzioni per il ${formattaData(d)}`
+        : "Soluzioni di viaggio (Oggi e successivi)";
+
+      renderTreniRicerca(soluzioniAndata);
     }
 
     function mostraSoluzioniRitorno() {
@@ -860,32 +1739,28 @@
       const pRitorno = trenoSelezionato.arrivo;
       const aRitorno = trenoSelezionato.partenza;
       const dRitorno = document.getElementById("ricerca-data-ritorno").value;
-      const adesso = new Date();
+      const adessoTs = new Date().getTime();
 
-      const [annoA, meseA, giornoA] = trenoSelezionato.dataViaggio.split("-").map(Number);
-      const [oreA, minA] = trenoSelezionato.oraA.split(":").map(Number);
-      const arrivoAndata = new Date(annoA, meseA - 1, giornoA, oreA, minA, 0);
+      let sogliaTs = adessoTs;
+      if (isOraValida(trenoSelezionato.oraA)) {
+        sogliaTs = Math.max(adessoTs, getDataOraPartenza(trenoSelezionato.dataViaggio, trenoSelezionato.oraA).getTime());
+      } else if (isOraValida(trenoSelezionato.oraP)) {
+        sogliaTs = Math.max(adessoTs, getDataOraPartenza(trenoSelezionato.dataViaggio, trenoSelezionato.oraP).getTime());
+      }
 
-      const ritorni = db.treni.filter(t => {
-        const dataPartenza = getDataOraPartenza(t);
-        if (dataPartenza.getTime() <= adesso.getTime()) return false;
-        if (dataPartenza.getTime() <= arrivoAndata.getTime()) return false;
-        if (dRitorno && t.dataViaggio !== dRitorno) return false;
-        if (t.partenza !== pRitorno || t.arrivo !== aRitorno) return false;
-        return true;
-      });
+      const soluzioniRitorno = raccogliSoluzioniTratta(pRitorno, aRitorno, dRitorno, sogliaTs);
 
       document.getElementById("titolo-ricerca").innerHTML = `
-        <span>2/2 • Scegli il treno di RITORNO (${pRitorno} → ${aRitorno})</span>
-        <button onclick="cercaTreni()" class="ml-3 text-xs font-bold text-ti-red underline">← Cambia Andata</button>
+        <span class="inline-flex items-center flex-wrap">2/2 • Scegli la soluzione di RITORNO (${escapeHTML(pRitorno)} ${frecciaHTML("w-4 h-4 text-ti-red")} ${escapeHTML(aRitorno)})</span>
+        <button onclick="cercaTreni()" class="ml-3 text-xs font-bold text-ti-red underline inline-flex items-center">${frecciaSinistraHTML("w-3.5 h-3.5")} Cambia Andata</button>
       `;
 
-      if (ritorni.length === 0) {
+      if (soluzioniRitorno.length === 0) {
         renderTreniRicerca([], "Non ci sono soluzioni per questo viaggio.");
         return;
       }
 
-      renderTreniRicerca(ritorni);
+      renderTreniRicerca(soluzioniRitorno);
     }
 
     function resetRicercaOggi() {
@@ -893,118 +1768,217 @@
       document.getElementById("ricerca-arrivo").value = "";
       document.getElementById("ricerca-data").value = "";
       document.getElementById("ricerca-data-ritorno").value = "";
-      cercaTreni();
+      if (document.getElementById("filtro-fascia")) document.getElementById("filtro-fascia").value = "tutte";
+      if (document.getElementById("filtro-solo-diretti")) document.getElementById("filtro-solo-diretti").checked = false;
+      impostaFiltroCategoria("");
     }
 
-    function renderTreniRicerca(lista, messaggioVuoto = "Non ci sono soluzioni per questo viaggio.") {
-      const container = document.getElementById("lista-treni-ricerca");
-      document.getElementById("contatore-risultati").innerText = `${lista.length} soluzion${lista.length === 1 ? 'e' : 'i'}`;
+    function getStileStatoRicerca(stato) {
+      if (stato === "In orario") return "text-emerald-700 bg-emerald-50";
+      if (stato === "Cancellato") return "text-red-700 bg-red-50";
+      if (stato === "ND" || stato === "Non partito") return "text-slate-700 bg-slate-200";
+      return "text-amber-700 bg-amber-50";
+    }
 
-      if (lista.length === 0) {
+    function renderTreniRicerca(listaSoluzioni, messaggioVuoto = "Non ci sono soluzioni per questo viaggio.") {
+      const container = document.getElementById("lista-treni-ricerca");
+      document.getElementById("contatore-risultati").innerText = `${listaSoluzioni.length} soluzion${listaSoluzioni.length === 1 ? 'e' : 'i'}`;
+
+      soluzioniCorrentiMap = {};
+      listaSoluzioni.forEach(s => { soluzioniCorrentiMap[s.uid] = s; });
+
+      if (listaSoluzioni.length === 0) {
         container.innerHTML = `<div class="bg-white p-8 rounded-2xl text-center text-slate-600 font-semibold border border-slate-200">
           ${messaggioVuoto}
         </div>`;
         return;
       }
 
-      container.innerHTML = lista.map(t => {
-        const check = verificaVendibilita(t);
+      container.innerHTML = listaSoluzioni.map(sol => {
+        const check = verificaVendibilitaSoluzione(sol);
         const disabilitato = !check.vendibile;
-        const badgeStato = t.stato === "In orario" ? "text-emerald-700 bg-emerald-50"
-          : t.stato === "Cancellato" ? "text-red-700 bg-red-50"
-          : "text-amber-700 bg-amber-50";
+        const hasCambio = sol.numeroCambi > 0;
+        const durataTxt = calcolaDurata(sol.oraP, sol.oraA);
+
+        const treniBadgesHtml = sol.tratte.map((tr, i) => {
+          const t = tr.treno;
+          const badgeStato = getStileStatoRicerca(t.stato);
+          const dicituraMotivo = getDicituraMotivo(t);
+          return `
+            ${i > 0 ? `<span class="text-slate-400 font-black">+</span>` : ""}
+            ${badgeCategoriaHTML(t.categoria)}
+            <span class="text-xs font-bold text-slate-700">${t.numero}</span>
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded ${badgeStato}">
+              ${t.stato}${dicituraMotivo ? ` — ${escapeHTML(dicituraMotivo)}` : ''}
+            </span>`;
+        }).join(" ");
+
+        const infoCambioLabel = hasCambio
+          ? `${sol.numeroCambi} cambi${sol.numeroCambi === 1 ? 'o' : ''} a ${escapeHTML(sol.stazioneCambio)} (${formattaMinutiAttesa(sol.attesaCambioMin)})`
+          : (() => {
+              const tr = sol.tratte[0];
+              const fermateIntermedie = Math.max(0, (tr.idxDiscesa - tr.idxSalita) - 1);
+              return fermateIntermedie === 0
+                ? "Diretto • Nessuna fermata"
+                : `Diretto • ${fermateIntermedie} fermat${fermateIntermedie === 1 ? 'a' : 'e'}`;
+            })();
+
+        // Connettore grafico stile Trenitalia tra ora partenza e ora arrivo
+        const connettoreTrenitaliaHTML = `
+          <div class="flex flex-col items-center px-2 sm:px-3 min-w-[110px] sm:min-w-[140px]">
+            <span class="text-[10px] font-semibold text-slate-400 mb-1">Percorrenza: ${durataTxt}</span>
+            <div class="w-full flex items-center">
+              <span class="w-2 h-2 rounded-full ${hasCambio ? 'bg-amber-500' : 'bg-ti-red'} shrink-0"></span>
+              <div class="h-[2px] flex-grow ${hasCambio ? 'bg-amber-400' : 'bg-slate-300'} relative flex items-center justify-center">
+                ${hasCambio ? `<span class="w-2.5 h-2.5 rounded-full bg-amber-500 border-2 border-white shadow-xs"></span>` : ""}
+              </div>
+              <svg class="w-3.5 h-3.5 ${hasCambio ? 'text-amber-500' : 'text-ti-red'} -ml-1 shrink-0" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 2l4 4-4 4"/>
+              </svg>
+            </div>
+            <span class="text-[10px] font-semibold mt-1 text-center ${hasCambio ? 'text-amber-800' : 'text-slate-400'}">${infoCambioLabel}</span>
+          </div>
+        `;
 
         return `
-        <div class="rounded-2xl border p-5 transition flex flex-col md:flex-row justify-between items-start md:items-center gap-4 ${disabilitato ? 'bg-slate-100 border-slate-200 opacity-70' : 'bg-white border-slate-200 hover:shadow-md'}">
-          
-          <div class="flex-grow space-y-2">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-xs font-bold text-slate-600 bg-slate-200/80 px-2.5 py-0.5 rounded-full">${formattaData(t.dataViaggio)}</span>
-              ${badgeCategoriaHTML(t.categoria)}
-              <span class="text-xs font-bold text-slate-700">${t.numero}</span>
-              <span class="text-[11px] font-bold px-2 py-0.5 rounded ${badgeStato}">${t.stato}</span>
-            </div>
-
-            <div class="flex items-center gap-4 pt-1">
-              <div>
-                <div class="text-xl font-black ${disabilitato ? 'text-slate-500' : 'text-slate-900'}">${t.oraP}</div>
-                <div class="text-xs font-bold text-slate-600">${t.partenza}</div>
+        <div class="rounded-2xl border p-5 transition ${disabilitato ? 'bg-slate-100 border-slate-200 opacity-75' : 'bg-white border-slate-200 hover:shadow-md'}">
+          <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div class="flex-grow space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold text-slate-600 bg-slate-200/80 px-2.5 py-0.5 rounded-full">${formattaData(sol.dataViaggio)}</span>
+                ${hasCambio ? `<span class="text-[11px] font-black uppercase bg-amber-100 text-amber-900 border border-amber-300 px-2.5 py-0.5 rounded-full">${sol.numeroCambi} Cambi${sol.numeroCambi === 1 ? 'o' : ''} • ${escapeHTML(sol.stazioneCambio)}</span>` : ""}
+                ${treniBadgesHtml}
               </div>
 
-              <div class="flex flex-col items-center px-2">
-                <span class="text-[10px] font-semibold text-slate-400">${calcolaDurata(t.oraP, t.oraA)}</span>
-                <div class="w-16 sm:w-24 h-[2px] bg-slate-300 relative my-1">
-                  <span class="absolute -top-1.5 right-0 text-[10px] text-slate-400">▶</span>
+              <div class="flex items-center gap-2 sm:gap-4 pt-1">
+                <div>
+                  <div class="text-xl font-black ${disabilitato ? 'text-slate-500' : 'text-slate-900'}">${sol.oraP}</div>
+                  <div class="text-xs font-bold text-slate-600">${escapeHTML(sol.partenza)}</div>
                 </div>
-                <span class="text-[10px] text-slate-400">Diretto</span>
+
+                ${connettoreTrenitaliaHTML}
+
+                <div>
+                  <div class="text-xl font-black ${disabilitato ? 'text-slate-500' : 'text-slate-900'}">${sol.oraA}</div>
+                  <div class="text-xs font-bold text-slate-600">${escapeHTML(sol.arrivo)}</div>
+                </div>
               </div>
 
-              <div>
-                <div class="text-xl font-black ${disabilitato ? 'text-slate-500' : 'text-slate-900'}">${t.oraA}</div>
-                <div class="text-xs font-bold text-slate-600">${t.arrivo}</div>
+              <div class="pt-1 flex flex-wrap items-center gap-3">
+                <button type="button" id="btn-dettagli-${sol.uid}" onclick="toggleDettagliRicerca('${sol.uid}')"
+                  class="text-xs font-bold text-ti-red hover:underline flex items-center gap-1">
+                  Dettagli ▾
+                </button>
+                <button type="button" onclick="copiaRiepilogoSoluzione('${sol.uid}')"
+                  class="text-xs font-semibold text-slate-500 hover:text-slate-800 underline">
+                  Copia riepilogo
+                </button>
               </div>
+
+              ${disabilitato ? `<p class="text-[11px] font-semibold text-slate-600 italic pt-1">${escapeHTML(check.motivo)}</p>` : ''}
             </div>
 
-            ${disabilitato ? `<p class="text-[11px] font-semibold text-slate-500 italic pt-1">⚠️ ${check.motivo}</p>` : ''}
-          </div>
-
-          <div class="flex md:flex-col items-center md:items-end justify-between w-full md:w-auto border-t md:border-t-0 pt-3 md:pt-0 gap-2">
-            <div class="text-right">
-              <span class="text-[10px] uppercase text-slate-400 block">A partire da</span>
-              <span class="text-2xl font-black ${disabilitato ? 'text-slate-400' : 'text-ti-red'}">€ ${Number(t.prezzo).toFixed(2)}</span>
+            <div class="flex md:flex-col items-center md:items-end justify-between w-full md:w-auto border-t md:border-t-0 pt-3 md:pt-0 gap-2">
+              <div class="text-right">
+                <span class="text-[10px] uppercase text-slate-400 block">${hasCambio ? `Totale ${sol.tratte.length} treni` : 'A partire da'}</span>
+                <span class="text-2xl font-black ${disabilitato ? 'text-slate-400' : 'text-ti-red'}">€ ${Number(sol.prezzo).toFixed(2)}</span>
+              </div>
+              <button ${disabilitato ? "disabled" : ""} onclick="apriAcquisto('${sol.uid}')"
+                class="px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition ${disabilitato ? 'bg-slate-300 text-slate-500 cursor-not-allowed' : 'bg-ti-red hover:bg-ti-red-dark text-white shadow'}">
+                ${tipoViaggio === "ar" && faseSelezioneAR === "andata" ? "Scegli Andata" : "Scegli"}
+              </button>
             </div>
-            <button ${disabilitato ? "disabled" : ""} onclick="apriAcquisto(${t.id})"
-              class="px-6 py-2.5 rounded-full text-xs font-bold uppercase tracking-wider transition ${disabilitato ? 'bg-slate-300 text-slate-500 cursor-not-allowed' : 'bg-ti-red hover:bg-ti-red-dark text-white shadow'}">
-              ${tipoViaggio === "ar" && faseSelezioneAR === "andata" ? "Scegli Andata" : "Scegli"}
-            </button>
           </div>
 
+          <div id="dettagli-soluzione-${sol.uid}" class="hidden">
+            ${renderDettagliSoluzioneCompleta(sol)}
+          </div>
         </div>`;
       }).join("");
     }
 
-    // ==================== ACQUISTO & APPROVAZIONE ====================
-    function apriAcquisto(idTreno) {
-      const scelto = db.treni.find(t => t.id === idTreno);
-      if (!scelto) return;
-      const check = verificaVendibilita(scelto);
+    function buildOggettoScelta(sol) {
+      return {
+        dataViaggio: sol.dataViaggio,
+        partenza: normalizzaSarone(sol.partenza),
+        arrivo: normalizzaSarone(sol.arrivo),
+        oraP: normalizzaOraDisplay(sol.oraP),
+        oraA: normalizzaOraDisplay(sol.oraA),
+        prezzo: Number(sol.prezzo),
+        numeroCambi: sol.numeroCambi,
+        stazioneCambio: normalizzaSarone(sol.stazioneCambio || ""),
+        attesaCambioMin: sol.attesaCambioMin,
+        trenoLabel: sol.tratte.map(tr => `${tr.treno.categoria} ${tr.treno.numero}`).join(" + "),
+        tratte: sol.tratte.map(tr => ({
+          trenoId: tr.treno.id,
+          categoria: tr.treno.categoria,
+          numero: tr.treno.numero,
+          treno: `${tr.treno.categoria} ${tr.treno.numero}`,
+          partenza: normalizzaSarone(tr.partenza),
+          arrivo: normalizzaSarone(tr.arrivo),
+          oraP: normalizzaOraDisplay(tr.oraP),
+          oraA: normalizzaOraDisplay(tr.oraA),
+          prezzo: Number(tr.prezzo)
+        }))
+      };
+    }
+
+    function formattaRiepilogoSceltaModale(scelta) {
+      if (scelta.tratte && scelta.tratte.length > 1) {
+        return scelta.tratte.map((tr, i) => `
+          <div class="pl-2 border-l-2 border-slate-300 my-1 flex flex-wrap items-center">
+            <strong>${i + 1}° Treno (${escapeHTML(tr.treno)}):</strong>
+            <span class="ml-1">${escapeHTML(tr.partenza)} (${escapeHTML(tr.oraP)})</span>
+            ${frecciaHTML("w-3 h-3 text-ti-red")}
+            <span>${escapeHTML(tr.arrivo)} (${escapeHTML(tr.oraA)})</span>
+          </div>
+        `).join("") + `<div class="text-[11px] text-amber-800 font-bold">Cambio a ${escapeHTML(scelta.stazioneCambio)} (attesa: ${formattaMinutiAttesa(scelta.attesaCambioMin)})</div>`;
+      }
+      return `<strong>Treno ${escapeHTML(scelta.trenoLabel)}</strong> • <span class="inline-flex items-center">${escapeHTML(scelta.partenza)} ${frecciaHTML("w-3 h-3 text-ti-red")} ${escapeHTML(scelta.arrivo)}</span><br>Ore <strong>${escapeHTML(scelta.oraP)} - ${escapeHTML(scelta.oraA)}</strong> (Percorrenza: ${calcolaDurata(scelta.oraP, scelta.oraA)})`;
+    }
+
+    function apriAcquisto(uidSoluzione) {
+      const sol = soluzioniCorrentiMap[uidSoluzione];
+      if (!sol) return;
+      const check = verificaVendibilitaSoluzione(sol);
       if (!check.vendibile) {
         alert(check.motivo);
         cercaTreni();
         return;
       }
 
+      const sceltaFormattata = buildOggettoScelta(sol);
+
       if (tipoViaggio === "ar" && faseSelezioneAR === "andata") {
-        trenoSelezionato = scelto;
+        trenoSelezionato = sceltaFormattata;
         mostraSoluzioniRitorno();
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
 
       if (tipoViaggio === "ar" && faseSelezioneAR === "ritorno") {
-        trenoRitornoSelezionato = scelto;
+        trenoRitornoSelezionato = sceltaFormattata;
         const totale = Number(trenoSelezionato.prezzo) + Number(trenoRitornoSelezionato.prezzo);
         document.getElementById("modale-dettagli").innerHTML = `
           <div class="mb-2 pb-2 border-b border-slate-200">
-            <span class="text-[10px] font-black uppercase bg-ti-red text-white px-2 py-0.5 rounded">ANDATA</span>
-            <strong>${trenoSelezionato.categoria} ${trenoSelezionato.numero}</strong> • ${trenoSelezionato.partenza} → ${trenoSelezionato.arrivo}<br>
-            Data: <strong>${formattaData(trenoSelezionato.dataViaggio)}</strong> • Ore <strong>${trenoSelezionato.oraP} - ${trenoSelezionato.oraA}</strong> (€ ${Number(trenoSelezionato.prezzo).toFixed(2)})
+            <span class="text-[10px] font-black uppercase bg-ti-red text-white px-2 py-0.5 rounded">ANDATA • ${formattaData(trenoSelezionato.dataViaggio)}</span>
+            <div class="mt-1">${formattaRiepilogoSceltaModale(trenoSelezionato)}</div>
+            <div class="mt-0.5 font-bold">Subtotale Andata: € ${Number(trenoSelezionato.prezzo).toFixed(2)}</div>
           </div>
           <div class="mb-2">
-            <span class="text-[10px] font-black uppercase bg-[#00685E] text-white px-2 py-0.5 rounded">RITORNO</span>
-            <strong>${trenoRitornoSelezionato.categoria} ${trenoRitornoSelezionato.numero}</strong> • ${trenoRitornoSelezionato.partenza} → ${trenoRitornoSelezionato.arrivo}<br>
-            Data: <strong>${formattaData(trenoRitornoSelezionato.dataViaggio)}</strong> • Ore <strong>${trenoRitornoSelezionato.oraP} - ${trenoRitornoSelezionato.oraA}</strong> (€ ${Number(trenoRitornoSelezionato.prezzo).toFixed(2)})
+            <span class="text-[10px] font-black uppercase bg-[#00685E] text-white px-2 py-0.5 rounded">RITORNO • ${formattaData(trenoRitornoSelezionato.dataViaggio)}</span>
+            <div class="mt-1">${formattaRiepilogoSceltaModale(trenoRitornoSelezionato)}</div>
+            <div class="mt-0.5 font-bold">Subtotale Ritorno: € ${Number(trenoRitornoSelezionato.prezzo).toFixed(2)}</div>
           </div>
           Totale (2 Biglietti): <strong class="text-ti-red text-sm">€ ${totale.toFixed(2)}</strong>
         `;
       } else {
-        trenoSelezionato = scelto;
+        trenoSelezionato = sceltaFormattata;
         trenoRitornoSelezionato = null;
         document.getElementById("modale-dettagli").innerHTML = `
-          <strong>Treno ${trenoSelezionato.categoria} ${trenoSelezionato.numero}</strong><br>
-          Tratta: <strong>${trenoSelezionato.partenza} → ${trenoSelezionato.arrivo}</strong><br>
-          Data: <strong>${formattaData(trenoSelezionato.dataViaggio)}</strong> • Partenza: <strong>${trenoSelezionato.oraP}</strong><br>
-          Totale: <strong class="text-ti-red">€ ${Number(trenoSelezionato.prezzo).toFixed(2)}</strong>
+          <div>Data: <strong>${formattaData(trenoSelezionato.dataViaggio)}</strong></div>
+          <div class="mt-1">${formattaRiepilogoSceltaModale(trenoSelezionato)}</div>
+          <div class="mt-2">Totale: <strong class="text-ti-red">€ ${Number(trenoSelezionato.prezzo).toFixed(2)}</strong></div>
         `;
       }
 
@@ -1015,17 +1989,21 @@
       document.getElementById("modale-acquisto").classList.add("hidden");
     }
 
-    function creaOggettoBiglietto(treno, passeggero, metodoPagamento) {
+    function creaOggettoBiglietto(scelta, passeggero, metodoPagamento) {
       return {
         pnr: Math.random().toString(36).substring(2, 8).toUpperCase(),
         passeggero,
-        treno: `${treno.categoria} ${treno.numero}`,
-        partenza: treno.partenza,
-        arrivo: treno.arrivo,
-        oraP: treno.oraP,
-        oraA: treno.oraA,
-        dataViaggio: treno.dataViaggio,
-        prezzo: Number(treno.prezzo).toFixed(2),
+        treno: scelta.trenoLabel,
+        partenza: normalizzaSarone(scelta.partenza),
+        arrivo: normalizzaSarone(scelta.arrivo),
+        oraP: normalizzaOraDisplay(scelta.oraP),
+        oraA: normalizzaOraDisplay(scelta.oraA),
+        dataViaggio: scelta.dataViaggio,
+        prezzo: Number(scelta.prezzo).toFixed(2),
+        numeroCambi: scelta.numeroCambi || 0,
+        stazioneCambio: normalizzaSarone(scelta.stazioneCambio || ""),
+        attesaCambioMin: scelta.attesaCambioMin,
+        tratte: scelta.tratte || [],
         metodoPagamento: metodoPagamento,
         pagato: false,
         obliterato: false,
@@ -1074,94 +2052,338 @@
 
       alert(
         metodo === "bordo"
-          ? "✅ Prenotazione registrata con PAGAMENTO A BORDO. Mostra il codice PNR al Controllore."
-          : "✅ Richiesta inviata! Effettua il pagamento: non appena la Sala Operativa darà l'OK, potrai scaricare il PDF in 'I miei Viaggi'."
+          ? "Prenotazione registrata con pagamento a bordo. Mostra il codice PNR al Controllore."
+          : "Richiesta inviata. Non appena la Sala Operativa approverà il pagamento, potrai scaricare il PDF in 'I miei Viaggi'."
       );
 
       cercaTreni();
       naviga("viaggi");
     }
 
-    function generaPDFBiglietto(b) {
+    function ottieniLogoPerPDF() {
+      return new Promise((resolve) => {
+        if (db.logoBase64) {
+          resolve(db.logoBase64);
+          return;
+        }
+        const imgEl = document.getElementById("navbar-logo");
+        const src = (imgEl && imgEl.getAttribute("src")) ? imgEl.getAttribute("src") : "logo-feudalia.png";
+        const tempImg = new Image();
+        tempImg.crossOrigin = "anonymous";
+        tempImg.onload = function () {
+          try {
+            const natW = tempImg.naturalWidth || 160;
+            const natH = tempImg.naturalHeight || 160;
+            const canvas = document.createElement("canvas");
+            canvas.width = natW;
+            canvas.height = natH;
+            canvas.getContext("2d").drawImage(tempImg, 0, 0, natW, natH);
+            resolve(canvas.toDataURL("image/png"));
+          } catch (e) {
+            resolve("");
+          }
+        };
+        tempImg.onerror = function () {
+          resolve("");
+        };
+        tempImg.src = src;
+      });
+    }
+
+    function getEtichettaPagamentoPDF(b) {
+      if (b.metodoPagamento === "bordo") {
+        return "Pagamento a bordo";
+      }
+      return "Paga ora (attesa OK)";
+    }
+
+    async function generaPDFBiglietto(b) {
       const { jsPDF } = window.jspdf;
-      const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: [85, 180] });
+      const tratte = Array.isArray(b.tratte) ? b.tratte : [];
+      const hasCambio = tratte.length > 1;
+      const numCambi = hasCambio ? tratte.length - 1 : 0;
 
-      doc.setFillColor(250, 250, 252);
-      doc.rect(0, 0, 180, 85, "F");
+      // Altezza dinamica del biglietto in base al numero di tratte e cambi (1, 2, 3+ cambi)
+      const bloccoTrattaH = 16;
+      const bloccoCambioH = 8.5;
+      const altezzaExtraTratte = hasCambio
+        ? (tratte.length * bloccoTrattaH) + (numCambi * bloccoCambioH) + 8
+        : 0;
 
-      doc.setFillColor(212, 0, 26);
-      doc.rect(0, 0, 180, 18, "F");
+      const W = 110;
+      const H = hasCambio ? (174 + altezzaExtraTratte) : 192;
 
-      if (db.logoBase64) {
-        try { doc.addImage(db.logoBase64, "PNG", 5, 2, 14, 14); } catch (e) {}
+      const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: [W, H] });
+      const logoSrc = await ottieniLogoPerPDF();
+
+      const partenzaTxt = pulisciTestoPDF(normalizzaSarone(b.partenza));
+      const arrivoTxt = pulisciTestoPDF(normalizzaSarone(b.arrivo));
+      const passeggeroTxt = pulisciTestoPDF(normalizzaSarone(b.passeggero)).toUpperCase();
+      const pagamentoTxt = pulisciTestoPDF(getEtichettaPagamentoPDF(b));
+
+      doc.setFillColor(255, 255, 255);
+      doc.rect(0, 0, W, H, "F");
+
+      // 1. LOGO CENTRATO
+      let yCursor = 6;
+      if (logoSrc) {
+        try {
+          const props = doc.getImageProperties(logoSrc);
+          const rapporto = props.width / props.height;
+          const maxW = 54;
+          const maxH = 22;
+
+          let logoW = maxW;
+          let logoH = logoW / rapporto;
+          if (logoH > maxH) {
+            logoH = maxH;
+            logoW = logoH * rapporto;
+          }
+
+          const logoX = (W - logoW) / 2;
+          doc.addImage(logoSrc, "PNG", logoX, yCursor, logoW, logoH);
+          yCursor += logoH + 4;
+        } catch (e) {
+          yCursor = 8;
+        }
       }
 
-      doc.setTextColor(255, 255, 255);
+      doc.setDrawColor(226, 232, 240);
+      doc.setLineWidth(0.35);
+      doc.line(7, yCursor, W - 7, yCursor);
+      yCursor += 7;
+
+      // 2. INTESTAZIONE TRENO/I E PREZZO
+      const labelCambi = numCambi === 1 ? "1 cambio" : `${numCambi} cambi`;
+      const titoloTreni = pulisciTestoPDF(
+        hasCambio ? `${b.treno} (${labelCambi})` : String(b.treno || "")
+      );
+
+      doc.setTextColor(15, 23, 42);
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(13);
-      doc.text("FERROVIE DELLO STATO DI FEUDALIA", db.logoBase64 ? 22 : 8, 10);
-      doc.setFontSize(7);
+      doc.setFontSize(titoloTreni.length > 26 ? 8.5 : 10);
+      doc.text(titoloTreni, 7, yCursor, { maxWidth: 68 });
+
+      const prezzoFormattato = `${Number(b.prezzo || 0).toFixed(2).replace(".", ",")} €`;
+      doc.setTextColor(198, 24, 43);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(12.5);
+      doc.text(prezzoFormattato, W - 7, yCursor + 0.3, { align: "right" });
+
+      yCursor += titoloTreni.length > 26 ? 6.5 : 4.5;
+      doc.setDrawColor(226, 232, 240);
+      doc.line(0, yCursor, W, yCursor);
+
+      let yDopoTratte = yCursor;
+
+      // 3. DETTAGLIO VIAGGIO (DIRETTO O CON 1 / PIÙ CAMBI)
+      if (!hasCambio) {
+        const yOrari = yCursor + 9.5;
+        doc.setTextColor(0, 104, 94);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(13);
+        doc.text(pulisciTestoPDF(normalizzaOraDisplay(b.oraP)), 7, yOrari);
+        doc.text(pulisciTestoPDF(normalizzaOraDisplay(b.oraA)), W - 7, yOrari, { align: "right" });
+
+        // Connettore stile Trenitalia nel PDF (pallino + linea + data + freccia)
+        doc.setFillColor(198, 24, 43);
+        doc.circle(23.5, yOrari - 1.5, 0.85, "F");
+        doc.setDrawColor(148, 163, 184);
+        doc.setLineWidth(0.35);
+        doc.line(24.5, yOrari - 1.5, 36, yOrari - 1.5);
+        disegnaFrecciaPDF(doc, 74, yOrari - 1.5, 86.5, 198, 24, 43);
+
+        doc.setTextColor(100, 116, 139);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8);
+        doc.text(formattaData(b.dataViaggio), W / 2, yOrari - 0.8, { align: "center" });
+
+        const yStazioni = yOrari + 6;
+        doc.setTextColor(30, 41, 59);
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(9.5);
+        doc.text(partenzaTxt, 7, yStazioni, { maxWidth: 48 });
+        doc.text(arrivoTxt, W - 7, yStazioni, { align: "right", maxWidth: 48 });
+
+        yDopoTratte = yStazioni;
+      } else {
+        let yBlock = yCursor + 5.5;
+        doc.setTextColor(100, 116, 139);
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8);
+        doc.text(`VIAGGIO DEL ${formattaData(b.dataViaggio)}`, W / 2, yBlock, { align: "center" });
+        yBlock += 4.5;
+
+        tratte.forEach((tr, idx) => {
+          const nomeTrenoTr = pulisciTestoPDF(tr.treno);
+          const oraPTr = pulisciTestoPDF(normalizzaOraDisplay(tr.oraP));
+          const oraATr = pulisciTestoPDF(normalizzaOraDisplay(tr.oraA));
+          const partTr = pulisciTestoPDF(normalizzaSarone(tr.partenza));
+          const arrTr = pulisciTestoPDF(normalizzaSarone(tr.arrivo));
+
+          // Box singola tratta
+          doc.setFillColor(248, 250, 252);
+          doc.setDrawColor(226, 232, 240);
+          doc.roundedRect(7, yBlock, W - 14, 15.5, 2, 2, "FD");
+
+          doc.setTextColor(198, 24, 43);
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(7.5);
+          doc.text(`${idx + 1}° TRENO - ${nomeTrenoTr}`, 10, yBlock + 4.8);
+
+          // Orari tratta con freccia vettoriale nativa nel PDF
+          doc.setTextColor(0, 104, 94);
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(8.8);
+          const wOraA = doc.getTextWidth(oraATr);
+          const xOraA = W - 10 - wOraA;
+          doc.text(oraATr, xOraA, yBlock + 4.8);
+
+          const xFrecciaOraEnd = xOraA - 1.5;
+          const xFrecciaOraStart = xFrecciaOraEnd - 4.5;
+          disegnaFrecciaPDF(doc, xFrecciaOraStart, yBlock + 3.8, xFrecciaOraEnd, 0, 104, 94);
+
+          const wOraP = doc.getTextWidth(oraPTr);
+          doc.text(oraPTr, xFrecciaOraStart - 1.5 - wOraP, yBlock + 4.8);
+
+          // Stazioni tratta con freccia vettoriale nativa nel PDF
+          doc.setTextColor(15, 23, 42);
+          doc.setFont("helvetica", "bold");
+          doc.setFontSize(8.3);
+          const maxBoxW = W - 20;
+          const arrowGap = 6.5;
+          let partDisplay = partTr;
+          let arrDisplay = arrTr;
+          while (doc.getTextWidth(partDisplay) + doc.getTextWidth(arrDisplay) + arrowGap > maxBoxW && (partDisplay.length > 6 || arrDisplay.length > 6)) {
+            if (partDisplay.length >= arrDisplay.length) {
+              partDisplay = partDisplay.slice(0, -1);
+            } else {
+              arrDisplay = arrDisplay.slice(0, -1);
+            }
+          }
+          if (partDisplay !== partTr) partDisplay = partDisplay.trim() + ".";
+          if (arrDisplay !== arrTr) arrDisplay = arrDisplay.trim() + ".";
+
+          const xPart = 10;
+          doc.text(partDisplay, xPart, yBlock + 11.6);
+          const wPart = doc.getTextWidth(partDisplay);
+          const xFrecciaStazStart = xPart + wPart + 1.5;
+          const xFrecciaStazEnd = xFrecciaStazStart + 4.5;
+          disegnaFrecciaPDF(doc, xFrecciaStazStart, yBlock + 10.6, xFrecciaStazEnd, 198, 24, 43);
+          doc.text(arrDisplay, xFrecciaStazEnd + 1.5, yBlock + 11.6);
+
+          yBlock += 17.2;
+
+          // Banner cambio tra questa tratta e la successiva (1, 2, 3+ cambi)
+          if (idx < tratte.length - 1) {
+            const trattaSucc = tratte[idx + 1];
+            const stazioneCambioCorrente = pulisciTestoPDF(
+              normalizzaSarone(
+                (Array.isArray(b.cambi) && b.cambi[idx]?.stazione) ||
+                tr.arrivo ||
+                b.stazioneCambio ||
+                ""
+              )
+            );
+
+            let attesaCambio = null;
+            if (Array.isArray(b.cambi) && b.cambi[idx] && b.cambi[idx].attesaMin !== undefined) {
+              attesaCambio = b.cambi[idx].attesaMin;
+            } else if (tratte.length === 2 && b.attesaCambioMin !== undefined) {
+              attesaCambio = b.attesaCambioMin;
+            } else {
+              const mArr = oraInMinuti(tr.oraA);
+              const mPart = oraInMinuti(trattaSucc.oraP);
+              if (mArr !== null && mPart !== null) {
+                attesaCambio = mPart - mArr;
+                if (attesaCambio < 0) attesaCambio += 24 * 60;
+              }
+            }
+
+            const attesaStr = pulisciTestoPDF(formattaMinutiAttesa(attesaCambio));
+            const cambioLabel = stazioneCambioCorrente
+              ? `CAMBIO A ${stazioneCambioCorrente.toUpperCase()} (${attesaStr})`
+              : `CAMBIO TRENO (${attesaStr})`;
+
+            doc.setFillColor(254, 243, 199);
+            doc.roundedRect(12, yBlock, W - 24, 6.5, 1.5, 1.5, "F");
+            doc.setTextColor(146, 64, 14);
+            doc.setFont("helvetica", "bold");
+            doc.setFontSize(7.2);
+            doc.text(cambioLabel, W / 2, yBlock + 4.4, { align: "center", maxWidth: W - 28 });
+            yBlock += 8.3;
+          }
+        });
+
+        yDopoTratte = yBlock - 2;
+      }
+
+      // 4. LINEA TRATTEGGIATA CON TACCHE ROSSE
+      const yTacche = yDopoTratte + 7;
+      doc.setDrawColor(226, 232, 240);
+      doc.setLineDash([1.2, 1.2], 0);
+      doc.line(5, yTacche, W - 5, yTacche);
+      doc.setLineDash([], 0);
+
+      doc.setFillColor(198, 24, 43);
+      doc.circle(0, yTacche, 2.2, "F");
+      doc.circle(W, yTacche, 2.2, "F");
+
+      // 5. PASSEGGERO E PAGAMENTO
+      const yPasseggero = yTacche + 8.5;
+      doc.setTextColor(100, 116, 139);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(6.5);
+      doc.text("PASSEGGERO", 7, yPasseggero - 3.5);
+      doc.text("PAGAMENTO", W - 7, yPasseggero - 3.5, { align: "right" });
+
+      doc.setTextColor(15, 23, 42);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8.5);
+      doc.text(passeggeroTxt, 7, yPasseggero + 1, { maxWidth: 52 });
+
+      doc.setTextColor(0, 104, 94);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      doc.text(pagamentoTxt, W - 7, yPasseggero + 1, { align: "right", maxWidth: 43 });
+
+      // 6. PNR E QR CODE
+      const yLabelPNR = yPasseggero + 13;
+      doc.setTextColor(120, 130, 145);
       doc.setFont("helvetica", "normal");
-      doc.text("BIGLIETTO DIGITALE NOMINATIVO - VALIDO PER IL TRENO INDICATO", db.logoBase64 ? 22 : 8, 14.5);
+      doc.setFontSize(9);
+      doc.text("Codice biglietto", W / 2, yLabelPNR, { align: "center" });
 
-      doc.setFont("courier", "bold");
-      doc.setFontSize(12);
-      doc.text("PNR: " + b.pnr, 174, 11, { align: "right" });
-
-      doc.setTextColor(30, 41, 59);
+      doc.setTextColor(15, 23, 42);
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(8);
-      doc.text("STAZIONE DI PARTENZA", 8, 26);
-      doc.text("STAZIONE DI ARRIVO", 72, 26);
+      doc.setFontSize(14);
+      doc.text(pulisciTestoPDF(String(b.pnr)), W / 2, yLabelPNR + 7.5, { align: "center" });
 
-      doc.setFontSize(12);
-      doc.text(b.partenza.toUpperCase(), 8, 32);
-      doc.text("→", 63, 32);
-      doc.text(b.arrivo.toUpperCase(), 72, 32);
+      const qrBoxW = 46;
+      const qrBoxH = 46;
+      const qrBoxX = (W - qrBoxW) / 2;
+      const qrBoxY = yLabelPNR + 12;
 
-      doc.setFontSize(8);
-      doc.setTextColor(100, 116, 139);
-      doc.text("DATA", 8, 42);
-      doc.text("ORARIO", 42, 42);
-      doc.text("TRENO", 82, 42);
-
-      doc.setTextColor(15, 23, 42);
-      doc.setFontSize(10);
-      doc.text(formattaData(b.dataViaggio), 8, 47);
-      doc.text(`${b.oraP} - ${b.oraA}`, 42, 47);
-      doc.text(b.treno, 82, 47);
-
-      doc.setFontSize(8);
-      doc.setTextColor(100, 116, 139);
-      doc.text("VIAGGIATORE", 8, 57);
-      doc.text("IMPORTO", 82, 57);
-
-      doc.setTextColor(15, 23, 42);
-      doc.setFontSize(10);
-      doc.text(b.passeggero.toUpperCase(), 8, 62);
-      doc.setTextColor(212, 0, 26);
-      doc.text("EUR " + b.prezzo, 82, 62);
-
-      doc.setDrawColor(180, 180, 180);
-      doc.setLineDash([2, 2], 0);
-      doc.line(132, 20, 132, 75);
+      doc.setDrawColor(0, 104, 94);
+      doc.setLineWidth(0.9);
+      doc.roundedRect(qrBoxX, qrBoxY, qrBoxW, qrBoxH, 4, 4, "S");
 
       new QRious({
         element: document.getElementById("qr-canvas"),
-        value: `FEUDALIA|PNR:${b.pnr}|${b.passeggero}|${b.treno}|${b.dataViaggio}`,
-        size: 200
+        value: `FEUDALIA|PNR:${b.pnr}|${passeggeroTxt}|${pulisciTestoPDF(b.treno)}|${b.dataViaggio}`,
+        size: 260
       });
-      doc.addImage(document.getElementById("qr-canvas").toDataURL("image/png"), "PNG", 139, 24, 34, 34);
+      doc.addImage(document.getElementById("qr-canvas").toDataURL("image/png"), "PNG", qrBoxX + 4, qrBoxY + 4, 38, 38);
 
-      doc.setFontSize(7);
-      doc.setTextColor(100, 116, 139);
-      doc.text("CODICE PNR", 156, 63, { align: "center" });
-      doc.setFont("courier", "bold");
-      doc.text(b.pnr, 156, 67, { align: "center" });
+      // 7. BARRA VERDE E FOOTER
+      const yBarra = qrBoxY + qrBoxH + 6;
+      doc.setFillColor(0, 145, 95);
+      doc.roundedRect(7, yBarra, W - 14, 4.5, 2.2, 2.2, "F");
 
+      doc.setTextColor(120, 130, 145);
       doc.setFont("helvetica", "normal");
       doc.setFontSize(6.5);
-      doc.text(`Emesso il ${b.emessoIl} - Conservare ed esibire al personale di bordo.`, 8, 79);
+      doc.text(pulisciTestoPDF(`Emesso il ${b.emessoIl} - Ferrovie dello Stato Feudale di Sarone`), W / 2, yBarra + 12, { align: "center" });
 
       doc.save(`Biglietto_Feudalia_${b.pnr}.pdf`);
     }
@@ -1180,8 +2402,23 @@
         const isBordo = b.metodoPagamento === "bordo";
         const headerBg = isPagato ? "bg-[#00685E]" : (isBordo ? "bg-amber-600" : "bg-slate-600");
         const statoTesto = isPagato
-          ? "✅ PAGATO — PDF PRONTO"
-          : (isBordo ? "🚆 DA PAGARE A BORDO" : "⏳ IN ATTESA DI OK PAGAMENTO");
+          ? "PAGATO — PDF PRONTO"
+          : (isBordo ? "DA PAGARE A BORDO" : "IN ATTESA DI OK PAGAMENTO");
+
+        const hasCambio = Array.isArray(b.tratte) && b.tratte.length > 1;
+        const dettaglioTratteHtml = hasCambio
+          ? `<div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[11px] space-y-1 mt-1">
+              ${b.tratte.map((tr, i) => `
+                <div class="flex flex-wrap items-center">
+                  <strong>${i + 1}° Treno (${escapeHTML(tr.treno)}):</strong>
+                  <span class="ml-1">${escapeHTML(normalizzaSarone(tr.partenza))} (${normalizzaOraDisplay(tr.oraP)})</span>
+                  ${frecciaHTML("w-3 h-3 text-ti-red")}
+                  <span>${escapeHTML(normalizzaSarone(tr.arrivo))} (${normalizzaOraDisplay(tr.oraA)})</span>
+                </div>
+              `).join("")}
+              ${b.stazioneCambio ? `<div class="text-amber-800 font-bold">Cambio a ${escapeHTML(normalizzaSarone(b.stazioneCambio))} (${formattaMinutiAttesa(b.attesaCambioMin)})</div>` : ""}
+            </div>`
+          : "";
 
         return `
         <div class="border border-slate-200 rounded-2xl overflow-hidden shadow-sm bg-white flex flex-col justify-between">
@@ -1190,9 +2427,14 @@
             <span class="font-bold text-[10px]">${statoTesto}</span>
           </div>
           <div class="p-4 space-y-2">
-            <div class="text-base font-black text-slate-800">${b.partenza} → ${b.arrivo}</div>
-            <div class="text-xs text-slate-600">Treno <strong>${b.treno}</strong> • Data <strong>${formattaData(b.dataViaggio)}</strong> • Ore <strong>${b.oraP} - ${b.oraA}</strong></div>
-            <div class="text-xs text-slate-500">Passeggero: <strong>${b.passeggero}</strong> • Importo: <strong>€ ${b.prezzo}</strong></div>
+            <div class="text-base font-black text-slate-800 flex flex-wrap items-center">
+              <span>${escapeHTML(normalizzaSarone(b.partenza))}</span>
+              ${frecciaHTML("w-4 h-4 text-ti-red")}
+              <span>${escapeHTML(normalizzaSarone(b.arrivo))}</span>
+            </div>
+            <div class="text-xs text-slate-600">Treno <strong>${escapeHTML(b.treno)}</strong> • Data <strong>${formattaData(b.dataViaggio)}</strong> • Ore <strong>${normalizzaOraDisplay(b.oraP)} - ${normalizzaOraDisplay(b.oraA)}</strong></div>
+            ${dettaglioTratteHtml}
+            <div class="text-xs text-slate-500">Passeggero: <strong>${escapeHTML(b.passeggero)}</strong> • Importo: <strong>€ ${b.prezzo}</strong></div>
           </div>
           <div class="bg-slate-50 px-4 py-2.5 border-t border-slate-100 flex justify-between items-center gap-2">
             <button onclick="rimuoviBigliettoLocale('${b.pnr}')" class="text-[11px] text-slate-400 hover:text-red-600">Elimina</button>
@@ -1202,7 +2444,7 @@
                     Scarica PDF
                    </button>`
                 : `<button onclick="caricaDatabase()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 text-[11px] font-bold px-3 py-1.5 rounded-full">
-                    🔄 Controlla se approvato
+                    Controlla se approvato
                    </button>`
             }
           </div>
@@ -1217,7 +2459,6 @@
       renderBigliettiLocali();
     }
 
-    // ==================== FUNZIONI ADMIN ====================
     function loginAdmin() {
       const pwd = document.getElementById("admin-password-input").value;
       if (!pwd) return alert("Inserisci la password");
@@ -1231,6 +2472,77 @@
       document.getElementById("admin-password-input").value = "";
       document.getElementById("admin-login-box").classList.remove("hidden");
       document.getElementById("admin-dashboard").classList.add("hidden");
+    }
+
+    function toggleFermataND() {
+      const isND = document.getElementById("fermata-nd").checked;
+      const oraInput = document.getElementById("fermata-ora");
+      oraInput.disabled = isND;
+      if (isND) oraInput.value = "";
+    }
+
+    function aggiungiFermataTemp() {
+      const stazione = normalizzaSarone(document.getElementById("fermata-stazione").value.trim());
+      const isND = document.getElementById("fermata-nd").checked;
+      const ora = document.getElementById("fermata-ora").value;
+      const prezzo = parseFloat(document.getElementById("fermata-prezzo").value);
+
+      const partenzaTreno = normalizzaSarone(document.getElementById("treno-partenza").value.trim());
+      const arrivoTreno = normalizzaSarone(document.getElementById("treno-arrivo").value.trim());
+
+      if (!stazione) return alert("Seleziona una stazione per la fermata intermedia.");
+      if (stessaStazione(stazione, partenzaTreno) || stessaStazione(stazione, arrivoTreno)) {
+        return alert("La fermata intermedia deve essere diversa dalla stazione di partenza e di arrivo finale.");
+      }
+      if (fermateTempTreno.some(f => stessaStazione(f.stazione, stazione))) {
+        return alert("Questa fermata è già stata inserita.");
+      }
+      if (!isND && !ora) {
+        return alert("Inserisci l'orario della fermata oppure spunta ND.");
+      }
+      if (isNaN(prezzo) || prezzo < 0) {
+        return alert("Inserisci il prezzo dalla prima fermata (es. 2.50).");
+      }
+
+      fermateTempTreno.push({
+        stazione,
+        ora: isND ? "ND" : ora,
+        nd: isND,
+        prezzoDaPartenza: Number(prezzo.toFixed(2))
+      });
+
+      document.getElementById("fermata-stazione").value = "";
+      document.getElementById("fermata-ora").value = "";
+      document.getElementById("fermata-nd").checked = false;
+      document.getElementById("fermata-ora").disabled = false;
+      document.getElementById("fermata-prezzo").value = "";
+
+      renderFermateTempAdmin();
+    }
+
+    function rimuoviFermataTemp(index) {
+      fermateTempTreno.splice(index, 1);
+      renderFermateTempAdmin();
+    }
+
+    function renderFermateTempAdmin() {
+      const box = document.getElementById("admin-lista-fermate-temp");
+      if (!box) return;
+      if (fermateTempTreno.length === 0) {
+        box.innerHTML = `<p class="text-[11px] text-slate-400 italic">Nessuna fermata intermedia aggiunta (treno diretto).</p>`;
+        return;
+      }
+      box.innerHTML = fermateTempTreno.map((f, idx) => `
+        <div class="flex justify-between items-center bg-white border border-slate-200 px-3 py-1.5 rounded-lg text-xs">
+          <div>
+            <span class="font-mono font-bold text-slate-500 mr-2">#${idx + 1}</span>
+            <strong>${escapeHTML(normalizzaSarone(f.stazione))}</strong>
+            <span class="ml-2 text-slate-500">Ore: <strong>${f.ora}</strong></span>
+            <span class="ml-2 text-[#00685E] font-bold">Da partenza: € ${Number(f.prezzoDaPartenza).toFixed(2)}</span>
+          </div>
+          <button type="button" onclick="rimuoviFermataTemp(${idx})" class="text-ti-red font-bold">Rimuovi</button>
+        </div>
+      `).join("");
     }
 
     function caricaLogoFile(event) {
@@ -1250,7 +2562,7 @@
           document.getElementById("navbar-logo").src = db.logoBase64;
           document.getElementById("navbar-logo").style.display = "block";
           await salvaDatabase();
-          alert("✅ Logo aggiornato!");
+          alert("Logo aggiornato.");
         };
         img.src = e.target.result;
       };
@@ -1259,8 +2571,8 @@
 
     async function aggiungiStazione() {
       const input = document.getElementById("nuova-stazione");
-      const nome = input.value.trim();
-      if (!nome || db.stazioni.includes(nome)) return;
+      const nome = normalizzaSarone(input.value.trim());
+      if (!nome || db.stazioni.some(s => stessaStazione(s, nome))) return;
       db.stazioni.push(nome);
       db.stazioni.sort();
       input.value = "";
@@ -1268,13 +2580,13 @@
     }
 
     async function eliminaStazione(nome) {
-      db.stazioni = db.stazioni.filter(s => s !== nome);
+      db.stazioni = db.stazioni.filter(s => !stessaStazione(s, nome));
       await salvaDatabase();
     }
 
     async function aggiungiAvviso() {
-      const titolo = document.getElementById("avviso-titolo").value.trim();
-      const testo = document.getElementById("avviso-testo").value.trim();
+      const titolo = normalizzaSarone(document.getElementById("avviso-titolo").value.trim());
+      const testo = normalizzaSarone(document.getElementById("avviso-testo").value.trim());
       const livello = document.getElementById("avviso-livello").value;
       if (!titolo || !testo) return alert("Compila titolo e testo.");
       const dataOra = new Date().toLocaleString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -1293,31 +2605,98 @@
       const categoria = document.getElementById("treno-categoria").value;
       const numero = document.getElementById("treno-numero").value.trim();
       const dataViaggio = document.getElementById("treno-data").value;
-      const partenza = document.getElementById("treno-partenza").value;
-      const arrivo = document.getElementById("treno-arrivo").value;
+      const partenza = normalizzaSarone(document.getElementById("treno-partenza").value.trim());
+      const arrivo = normalizzaSarone(document.getElementById("treno-arrivo").value.trim());
       const oraP = document.getElementById("treno-ora-p").value;
       const oraA = document.getElementById("treno-ora-a").value;
       const prezzo = parseFloat(document.getElementById("treno-prezzo").value);
-      
+
       if (!numero || !dataViaggio || !partenza || !arrivo || !oraP || !oraA || isNaN(prezzo)) {
-        return alert("Compila tutti i campi obbligatori!");
+        return alert("Compila tutti i campi obbligatori.");
       }
-      if (partenza === arrivo) return alert("Partenza e arrivo devono essere diversi.");
+      if (stessaStazione(partenza, arrivo)) return alert("Partenza e arrivo devono essere diversi.");
 
       db.treni.push({
         id: Date.now(),
-        categoria, numero, dataViaggio, partenza, arrivo,
-        oraP, oraA, prezzo, stato: "In orario"
+        categoria,
+        numero,
+        dataViaggio,
+        partenza,
+        arrivo,
+        oraP,
+        oraA,
+        prezzo,
+        fermate: fermateTempTreno.map(f => ({ ...f, stazione: normalizzaSarone(f.stazione.trim()) })),
+        stato: "In orario",
+        motivoStato: ""
       });
       db.treni.sort((a, b) => (a.dataViaggio + a.oraP).localeCompare(b.dataViaggio + b.oraP));
+
+      fermateTempTreno = [];
+      renderFermateTempAdmin();
       await salvaDatabase();
-      alert("✅ Corsa pubblicata!");
+      alert("Corsa pubblicata.");
+    }
+
+    async function duplicaTreno(id) {
+      const orig = db.treni.find(t => t.id === id);
+      if (!orig) return;
+      const copia = {
+        ...orig,
+        id: Date.now(),
+        fermate: Array.isArray(orig.fermate) ? orig.fermate.map(f => ({ ...f })) : [],
+        stato: "In orario",
+        motivoStato: ""
+      };
+      db.treni.push(copia);
+      db.treni.sort((a, b) => (a.dataViaggio + a.oraP).localeCompare(b.dataViaggio + b.oraP));
+      await salvaDatabase();
+      alert(`Corsa ${copia.categoria} ${copia.numero} duplicata.`);
+    }
+
+    function apriModificaTreno(id) {
+      const t = db.treni.find(x => x.id === id);
+      if (!t) return;
+      document.getElementById("edit-treno-id").value = t.id;
+      document.getElementById("edit-treno-cat").value = t.categoria;
+      document.getElementById("edit-treno-num").value = t.numero;
+      document.getElementById("edit-treno-data").value = t.dataViaggio;
+      document.getElementById("edit-treno-prezzo").value = t.prezzo;
+      document.getElementById("edit-treno-ora-p").value = isOraValida(t.oraP) ? t.oraP : "";
+      document.getElementById("edit-treno-ora-a").value = isOraValida(t.oraA) ? t.oraA : "";
+      document.getElementById("modale-modifica-treno").classList.remove("hidden");
+    }
+
+    function chiudiModaleModificaTreno() {
+      document.getElementById("modale-modifica-treno").classList.add("hidden");
+    }
+
+    async function salvaModificaTreno() {
+      const id = Number(document.getElementById("edit-treno-id").value);
+      const t = db.treni.find(x => x.id === id);
+      if (!t) return;
+      t.categoria = document.getElementById("edit-treno-cat").value;
+      t.numero = document.getElementById("edit-treno-num").value.trim() || t.numero;
+      t.dataViaggio = document.getElementById("edit-treno-data").value || t.dataViaggio;
+      const pVal = parseFloat(document.getElementById("edit-treno-prezzo").value);
+      if (!isNaN(pVal)) t.prezzo = pVal;
+      t.oraP = document.getElementById("edit-treno-ora-p").value || t.oraP;
+      t.oraA = document.getElementById("edit-treno-ora-a").value || t.oraA;
+      db.treni.sort((a, b) => (a.dataViaggio + a.oraP).localeCompare(b.dataViaggio + b.oraP));
+      chiudiModaleModificaTreno();
+      await salvaDatabase();
     }
 
     async function cambiaStatoTreno(id, nuovoStato) {
       const t = db.treni.find(x => x.id === id);
       if (t) {
         t.stato = nuovoStato;
+        const inputMotivo = document.getElementById("motivo-stato-" + id);
+        if (inputMotivo) {
+          t.motivoStato = isStatoConMotivo(nuovoStato)
+            ? normalizzaSarone(inputMotivo.value.trim())
+            : "";
+        }
         await salvaDatabase();
       }
     }
@@ -1331,12 +2710,19 @@
       await cambiaStatoTreno(id, `Ritardo ${minuti} min`);
     }
 
+    async function salvaMotivoTreno(id) {
+      const t = db.treni.find(x => x.id === id);
+      if (!t) return;
+      const inputMotivo = document.getElementById("motivo-stato-" + id);
+      t.motivoStato = inputMotivo ? normalizzaSarone(inputMotivo.value.trim()) : "";
+      await salvaDatabase();
+    }
+
     async function eliminaTreno(id) {
       db.treni = db.treni.filter(t => t.id !== id);
       await salvaDatabase();
     }
 
-    // ==================== ADMIN: APPROVAZIONE PAGAMENTI ====================
     async function approvaPagamentoBiglietto(pnr) {
       const b = db.biglietti.find(x => x.pnr === pnr);
       if (!b) return;
@@ -1357,7 +2743,40 @@
       await salvaDatabase();
     }
 
-    // ==================== TAP & TAP SU TRENO CON SCANNER QR + GPS ====================
+    function scaricaCSV(nomeFile, righe) {
+      const csvContent = "\uFEFF" + righe.map(r =>
+        r.map(val => `"${String(val ?? "").replace(/"/g, '""')}"`).join(";")
+      ).join("\n");
+      const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = nomeFile;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function esportaBigliettiCSV() {
+      const righe = [
+        ["PNR", "Passeggero", "Treno", "Partenza", "Arrivo", "Cambio", "Data", "Ora Partenza", "Ora Arrivo", "Importo", "Metodo", "Pagato", "Emesso il"],
+        ...db.biglietti.map(b => [
+          b.pnr, b.passeggero, b.treno, b.partenza, b.arrivo, b.stazioneCambio || "Diretto",
+          b.dataViaggio, b.oraP, b.oraA, b.prezzo, b.metodoPagamento, b.pagato ? "Si" : "No", b.emessoIl
+        ])
+      ];
+      scaricaCSV("Biglietti_Feudalia.csv", righe);
+    }
+
+    function esportaTapsCSV() {
+      const righe = [
+        ["Passeggero", "Treno", "Data", "Ora", "Latitudine", "Longitudine", "Precisione_m", "GPS_Errore"],
+        ...db.taps.map(t => [
+          t.passeggero, t.treno, t.data, t.ora, t.lat ?? "", t.lng ?? "", t.accuracy ?? "", t.gpsErrore ?? ""
+        ])
+      ];
+      scaricaCSV("Tap_Feudalia.csv", righe);
+    }
+
     function avviaScannerTapQR() {
       if (tapQrScanner) return;
       tapQrScanner = new Html5Qrcode("qr-tap-reader");
@@ -1388,11 +2807,11 @@
         const tapId = url.searchParams.get("tapId") || "";
         const tapLabel = url.searchParams.get("tap") || "";
         if (tapId || tapLabel) {
-          let labelRisolta = tapLabel ? decodeURIComponent(tapLabel) : "";
+          let labelRisolta = tapLabel ? normalizzaSarone(decodeURIComponent(tapLabel)) : "";
           if (tapId && !labelRisolta) {
             const match = db.treni.find(t => String(t.id) === String(tapId));
             if (match) {
-              labelRisolta = `${match.categoria} ${match.numero} (${match.partenza} → ${match.arrivo} • ${formattaData(match.dataViaggio)} ${match.oraP})`;
+              labelRisolta = `${match.categoria} ${match.numero} (${normalizzaSarone(match.partenza)} » ${normalizzaSarone(match.arrivo)} • ${formattaData(match.dataViaggio)} ${match.oraP})`;
             }
           }
           tapTrenoCorrente = { id: tapId, label: labelRisolta };
@@ -1401,7 +2820,7 @@
         }
       } catch (e) {}
 
-      tapTrenoCorrente = { id: "", label: testo };
+      tapTrenoCorrente = { id: "", label: normalizzaSarone(testo) };
       aggiornaBoxTrenoTap();
     }
 
@@ -1433,6 +2852,22 @@
       });
     }
 
+    async function riprovaGPS() {
+      const boxAvviso = document.getElementById("avviso-gps-tap");
+      boxAvviso.innerHTML = `<div class="text-xs text-slate-500">Verifica posizione GPS in corso...</div>`;
+      const gps = await ottieniPosizioneGPS();
+      if (gps.lat !== null && gps.lng !== null) {
+        boxAvviso.innerHTML = `<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 p-2.5 rounded-xl text-xs font-semibold">
+          GPS attivo: ${gps.lat}, ${gps.lng} (±${gps.accuracy}m)
+        </div>`;
+      } else {
+        boxAvviso.innerHTML = `<div class="bg-amber-50 border border-amber-300 text-amber-900 p-3 rounded-xl text-xs flex justify-between items-center gap-2">
+          <span>GPS ancora non disponibile (${escapeHTML(gps.errore || "permesso negato")}). Controlla i permessi di posizione del browser.</span>
+          <button type="button" onclick="riprovaGPS()" class="bg-amber-700 text-white font-bold px-2.5 py-1 rounded-lg shrink-0">Riprova GPS</button>
+        </div>`;
+      }
+    }
+
     async function inviaTapPasseggero() {
       if (!tapTrenoCorrente.id && !tapTrenoCorrente.label) {
         return alert("Scansiona prima il QR Code del treno.");
@@ -1449,7 +2884,7 @@
         id: Date.now(),
         passeggero,
         trenoId: tapTrenoCorrente.id,
-        treno: tapTrenoCorrente.label || `Treno ID ${tapTrenoCorrente.id}`,
+        treno: normalizzaSarone(tapTrenoCorrente.label) || `Treno ID ${tapTrenoCorrente.id}`,
         data: getOggiISO(),
         ora: adesso.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
         lat: gps.lat,
@@ -1457,6 +2892,16 @@
         accuracy: gps.accuracy,
         gpsErrore: gps.errore
       };
+
+      const boxAvvisoGps = document.getElementById("avviso-gps-tap");
+      if (gps.lat === null || gps.lng === null) {
+        boxAvvisoGps.innerHTML = `<div class="bg-amber-50 border border-amber-300 text-amber-900 p-3 rounded-xl text-xs flex justify-between items-center gap-2">
+          <span>Attenzione: posizione GPS non rilevata (${escapeHTML(gps.errore || "permesso negato")}).</span>
+          <button type="button" onclick="riprovaGPS()" class="bg-amber-700 text-white font-bold px-2.5 py-1 rounded-lg shrink-0">Riprova GPS</button>
+        </div>`;
+      } else {
+        boxAvvisoGps.innerHTML = "";
+      }
 
       try {
         await fetch(SCRIPT_URL, {
@@ -1476,9 +2921,9 @@
 
         document.getElementById("esito-tap-passeggero").innerHTML = `
           <div class="bg-emerald-50 border-l-4 border-[#00685E] p-4 rounded-xl text-sm space-y-1">
-            <div class="font-black text-[#00685E]">✅ TAP REGISTRATO CON SUCCESSO</div>
-            <div class="text-slate-700">Passeggero: <strong>${passeggero}</strong></div>
-            <div class="text-slate-700">Treno: <strong>${nuovoTap.treno}</strong></div>
+            <div class="font-black text-[#00685E]">TAP REGISTRATO CON SUCCESSO</div>
+            <div class="text-slate-700">Passeggero: <strong>${escapeHTML(passeggero)}</strong></div>
+            <div class="text-slate-700">Treno: <strong>${formattaTestoConFrecceHTML(nuovoTap.treno)}</strong></div>
             <div class="text-slate-700">Orario: <strong>${nuovoTap.ora}</strong></div>
             <div class="text-slate-700 text-xs">Posizione: <strong>${posTesto}</strong></div>
           </div>`;
@@ -1498,7 +2943,7 @@
       }
       const trenoObj = db.treni.find(t => String(t.id) === String(trenoId));
       const label = trenoObj
-        ? `${trenoObj.categoria} ${trenoObj.numero} (${trenoObj.partenza} → ${trenoObj.arrivo} • ${formattaData(trenoObj.dataViaggio)} ${trenoObj.oraP})`
+        ? `${trenoObj.categoria} ${trenoObj.numero} (${normalizzaSarone(trenoObj.partenza)} » ${normalizzaSarone(trenoObj.arrivo)} • ${formattaData(trenoObj.dataViaggio)} ${trenoObj.oraP})`
         : `Treno ${trenoId}`;
 
       const baseUrl = window.location.origin + window.location.pathname;
@@ -1523,13 +2968,29 @@
       link.click();
     }
 
+    function stampaCartelloQRTreno() {
+      const trenoId = document.getElementById("admin-qr-treno").value;
+      if (!trenoId) return alert("Seleziona prima un treno.");
+      const canvas = document.getElementById("qr-treno-canvas");
+      const trenoObj = db.treni.find(t => String(t.id) === String(trenoId));
+      document.getElementById("stampa-qr-intestazione").innerText = trenoObj
+        ? `Treno ${trenoObj.categoria} ${trenoObj.numero}`
+        : `Treno ${trenoId}`;
+      document.getElementById("stampa-qr-dettagli").innerHTML = trenoObj
+        ? `${escapeHTML(normalizzaSarone(trenoObj.partenza))} ${frecciaHTML("w-4 h-4 text-ti-red")} ${escapeHTML(normalizzaSarone(trenoObj.arrivo))} • ${formattaData(trenoObj.dataViaggio)} ${trenoObj.oraP}`
+        : "";
+      document.getElementById("stampa-qr-img").src = canvas.toDataURL("image/png");
+      document.getElementById("area-stampa-qr").classList.remove("hidden");
+      window.print();
+      document.getElementById("area-stampa-qr").classList.add("hidden");
+    }
+
     async function svuotaTaps() {
       if (!confirm("Azzerare tutto lo storico dei Tap & Tap?")) return;
       db.taps = [];
       await salvaDatabase();
     }
 
-    // ==================== SEZIONE CONTROLLORE (SCANNER QR LIVE) ====================
     function loginControllore() {
       const pwd = document.getElementById("controllore-password-input").value;
       if (!pwd) return alert("Inserisci la password.");
@@ -1566,6 +3027,30 @@
       }).catch(() => { html5QrCode = null; });
     }
 
+    function registraStoricoControllo(pnr, esito) {
+      const ora = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+      storicoControlliTurno.unshift({ pnr, esito, ora });
+      if (storicoControlliTurno.length > 15) storicoControlliTurno.pop();
+      renderStoricoControlliTurno();
+    }
+
+    function renderStoricoControlliTurno() {
+      const box = document.getElementById("storico-controlli-turno");
+      const cont = document.getElementById("contatore-controlli-turno");
+      if (!box || !cont) return;
+      cont.innerText = String(storicoControlliTurno.length);
+      if (storicoControlliTurno.length === 0) {
+        box.innerHTML = `<p class="text-slate-400 italic">Nessun biglietto verificato in questa sessione.</p>`;
+        return;
+      }
+      box.innerHTML = storicoControlliTurno.map(item => `
+        <div class="flex justify-between items-center bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg">
+          <span><strong class="font-mono">${item.pnr}</strong> — ${escapeHTML(item.esito)}</span>
+          <span class="font-mono text-slate-400">${item.ora}</span>
+        </div>
+      `).join("");
+    }
+
     function verificaBigliettoControllore(codice) {
       const pnr = (codice || "").trim().toUpperCase();
       const box = document.getElementById("risultato-controllore");
@@ -1573,17 +3058,35 @@
 
       const b = db.biglietti.find(x => x.pnr === pnr);
       if (!b) {
+        registraStoricoControllo(pnr, "Non valido");
         box.innerHTML = `<div class="bg-red-600 text-white p-5 rounded-2xl font-black text-center">
-          ❌ BIGLIETTO NON VALIDO — PNR ${pnr} INESISTENTE
+          BIGLIETTO NON VALIDO — PNR ${pnr} INESISTENTE
         </div>`;
         return;
       }
 
+      registraStoricoControllo(pnr, `${b.passeggero} (${b.pagato ? "Pagato" : "Da verificare"})`);
+
       const statoPagamentoBadge = b.pagato
-        ? `<span class="bg-emerald-600 text-white px-2.5 py-1 rounded-full text-xs font-black">✅ PAGATO E CONVALIDATO</span>`
+        ? `<span class="bg-emerald-600 text-white px-2.5 py-1 rounded-full text-xs font-black">PAGATO E CONVALIDATO</span>`
         : (b.metodoPagamento === "bordo"
-            ? `<span class="bg-amber-500 text-white px-2.5 py-1 rounded-full text-xs font-black">🚆 DA INCASSARE A BORDO (€ ${b.prezzo})</span>`
-            : `<span class="bg-red-600 text-white px-2.5 py-1 rounded-full text-xs font-black">⛔ PAGAMENTO NON ANCORA APPROVATO</span>`);
+            ? `<span class="bg-amber-500 text-white px-2.5 py-1 rounded-full text-xs font-black">DA INCASSARE A BORDO (€ ${b.prezzo})</span>`
+            : `<span class="bg-red-600 text-white px-2.5 py-1 rounded-full text-xs font-black">PAGAMENTO NON ANCORA APPROVATO</span>`);
+
+      const hasCambio = Array.isArray(b.tratte) && b.tratte.length > 1;
+      const infoTratteControllore = hasCambio
+        ? `<div class="bg-white/70 p-2 rounded-lg text-xs space-y-0.5 border border-slate-200">
+            ${b.tratte.map((tr, i) => `
+              <div class="flex flex-wrap items-center">
+                <strong>${i + 1}° Treno (${escapeHTML(tr.treno)}):</strong>
+                <span class="ml-1">${escapeHTML(normalizzaSarone(tr.partenza))} (${normalizzaOraDisplay(tr.oraP)})</span>
+                ${frecciaHTML("w-3 h-3 text-ti-red")}
+                <span>${escapeHTML(normalizzaSarone(tr.arrivo))} (${normalizzaOraDisplay(tr.oraA)})</span>
+              </div>
+            `).join("")}
+            ${b.stazioneCambio ? `<div class="text-amber-800 font-bold">Cambio a ${escapeHTML(normalizzaSarone(b.stazioneCambio))} (${formattaMinutiAttesa(b.attesaCambioMin)})</div>` : ""}
+           </div>`
+        : "";
 
       box.innerHTML = `
         <div class="border-2 ${b.pagato ? 'border-emerald-600 bg-emerald-50' : 'border-amber-500 bg-amber-50'} p-5 rounded-2xl space-y-2 text-sm">
@@ -1592,16 +3095,17 @@
             ${statoPagamentoBadge}
           </div>
           <div class="pt-2 border-t border-slate-200/80 space-y-1">
-            <div><strong>Passeggero:</strong> ${b.passeggero}</div>
-            <div><strong>Tratta:</strong> ${b.partenza} → ${b.arrivo}</div>
-            <div><strong>Treno:</strong> ${b.treno}</div>
-            <div><strong>Data e Orario:</strong> ${formattaData(b.dataViaggio)} • ${b.oraP} - ${b.oraA}</div>
+            <div><strong>Passeggero:</strong> ${escapeHTML(b.passeggero)}</div>
+            <div class="flex flex-wrap items-center"><strong>Tratta:</strong> <span class="ml-1">${escapeHTML(normalizzaSarone(b.partenza))}</span> ${frecciaHTML("w-3.5 h-3.5 text-ti-red")} <span>${escapeHTML(normalizzaSarone(b.arrivo))}</span></div>
+            <div><strong>Treno:</strong> ${escapeHTML(b.treno)}</div>
+            ${infoTratteControllore}
+            <div><strong>Data e Orario:</strong> ${formattaData(b.dataViaggio)} • ${normalizzaOraDisplay(b.oraP)} - ${normalizzaOraDisplay(b.oraA)}</div>
             <div><strong>Tariffa:</strong> € ${b.prezzo}</div>
-            <div><strong>Stato obliterazione:</strong> ${b.obliterato ? '⚠️ Già controllato a bordo' : 'Nuovo (mai controllato)'}</div>
+            <div><strong>Stato obliterazione:</strong> ${b.obliterato ? 'Già controllato a bordo' : 'Nuovo (mai controllato)'}</div>
           </div>
           <div class="pt-3 flex flex-wrap gap-2">
-            ${!b.pagato ? `<button onclick="incassaEConvalidaControllore('${b.pnr}')" class="bg-[#00685E] text-white text-xs font-bold px-4 py-2 rounded-xl">💰 Incassa / Dai OK Pagamento</button>` : ''}
-            ${!b.obliterato ? `<button onclick="obliteraBigliettoControllore('${b.pnr}')" class="bg-slate-900 text-white text-xs font-bold px-4 py-2 rounded-xl">✓ Segna come Controllato</button>` : ''}
+            ${!b.pagato ? `<button onclick="incassaEConvalidaControllore('${b.pnr}')" class="bg-[#00685E] text-white text-xs font-bold px-4 py-2 rounded-xl">Incassa / Dai OK Pagamento</button>` : ''}
+            ${!b.obliterato ? `<button onclick="obliteraBigliettoControllore('${b.pnr}')" class="bg-slate-900 text-white text-xs font-bold px-4 py-2 rounded-xl">Segna come Controllato</button>` : ''}
           </div>
         </div>`;
     }
@@ -1623,7 +3127,6 @@
       verificaBigliettoControllore(pnr);
     }
 
-    // ==================== VERIFICA PNR & UI ====================
     function verificaPNR() {
       const codice = document.getElementById("input-verifica-pnr").value.trim().toUpperCase();
       const box = document.getElementById("risultato-verifica-pnr");
@@ -1632,14 +3135,15 @@
       const trovato = db.biglietti.find(b => b.pnr === codice);
       box.innerHTML = trovato
         ? `<div class="bg-emerald-50 border-l-4 border-[#00685E] text-slate-800 p-4 rounded-xl space-y-1 text-sm">
-            <div class="font-black text-[#00685E]">✅ TITOLO DI VIAGGIO VALIDO</div>
+            <div class="font-black text-[#00685E]">TITOLO DI VIAGGIO VALIDO</div>
             <div><strong>PNR:</strong> ${trovato.pnr}</div>
-            <div><strong>Passeggero:</strong> ${trovato.passeggero}</div>
-            <div><strong>Treno:</strong> ${trovato.treno} (${trovato.partenza} → ${trovato.arrivo})</div>
-            <div><strong>Data e Ora:</strong> ${formattaData(trovato.dataViaggio)} • ${trovato.oraP}</div>
+            <div><strong>Passeggero:</strong> ${escapeHTML(trovato.passeggero)}</div>
+            <div class="flex flex-wrap items-center"><strong>Treno:</strong> <span class="ml-1">${escapeHTML(trovato.treno)} (${escapeHTML(normalizzaSarone(trovato.partenza))}</span> ${frecciaHTML("w-3.5 h-3.5 text-ti-red")} <span>${escapeHTML(normalizzaSarone(trovato.arrivo))})</span></div>
+            ${trovato.stazioneCambio ? `<div><strong>Cambio:</strong> ${escapeHTML(normalizzaSarone(trovato.stazioneCambio))} (${formattaMinutiAttesa(trovato.attesaCambioMin)})</div>` : ""}
+            <div><strong>Data e Ora:</strong> ${formattaData(trovato.dataViaggio)} • ${normalizzaOraDisplay(trovato.oraP)} - ${normalizzaOraDisplay(trovato.oraA)}</div>
           </div>`
         : `<div class="bg-red-50 border-l-4 border-ti-red text-red-900 p-4 rounded-xl text-sm font-bold">
-            ❌ Codice PNR non trovato nel sistema.
+            Codice PNR non trovato nel sistema.
           </div>`;
     }
 
@@ -1649,21 +3153,67 @@
       return `${d}/${m}/${y}`;
     }
 
+    function calcolaDistanzaKm(lat1, lon1, lat2, lon2) {
+      if ([lat1, lon1, lat2, lon2].some(v => v === null || v === undefined || isNaN(Number(v)))) return null;
+      const R = 6371;
+      const dLat = (Number(lat2) - Number(lat1)) * Math.PI / 180;
+      const dLon = (Number(lon2) - Number(lon1)) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 +
+        Math.cos(Number(lat1) * Math.PI / 180) * Math.cos(Number(lat2) * Math.PI / 180) *
+        Math.sin(dLon / 2) ** 2;
+      return (2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(2);
+    }
+
+    function renderTabellone() {
+      const treniAttivi = db.treni.filter(t => !trenoArrivatoPassato(t));
+
+      document.getElementById("tabellone-tbody").innerHTML = treniAttivi.map(t => {
+        const statoColor = t.stato === "In orario" ? "text-emerald-400"
+          : t.stato === "Cancellato" ? "text-red-400 font-black"
+          : (t.stato === "ND" || t.stato === "Non partito") ? "text-slate-300 font-bold"
+          : "text-amber-400 font-bold";
+        const numFermate = Array.isArray(t.fermate) ? t.fermate.length : 0;
+        const dicituraMotivo = getDicituraMotivo(t);
+
+        return `<tr onclick="apriDettagliTabellone(${t.id})" class="hover:bg-slate-800/80 cursor-pointer transition">
+          <td class="py-3 px-3 font-mono text-xs text-slate-300">${formattaData(t.dataViaggio)}</td>
+          <td class="py-3 px-3">${badgeCategoriaHTML(t.categoria)}</td>
+          <td class="py-3 px-3 font-mono font-bold text-white">${t.numero}</td>
+          <td class="py-3 px-3 text-slate-200">${escapeHTML(normalizzaSarone(t.partenza))}</td>
+          <td class="py-3 px-3 font-bold text-amber-300">${escapeHTML(normalizzaSarone(t.arrivo))}</td>
+          <td class="py-3 px-3 font-mono text-xs whitespace-nowrap">
+            <span>${t.oraP}</span>${frecciaHTML("w-3.5 h-3.5 text-emerald-400")}<span>${t.oraA}</span>
+          </td>
+          <td class="py-3 px-3 text-xs ${statoColor}">
+            <div>${t.stato}</div>
+            ${dicituraMotivo ? `<div class="text-[11px] font-normal text-slate-300 mt-0.5">${escapeHTML(dicituraMotivo)}</div>` : ''}
+          </td>
+          <td class="py-3 px-3 text-right">
+            <span class="text-[11px] font-bold bg-slate-800 border border-slate-700 text-slate-200 px-2.5 py-1 rounded-full inline-flex items-center gap-1">
+              ${numFermate > 0 ? `${numFermate} fermate` : 'Diretto'}
+              <svg class="w-3 h-3 text-amber-400" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2l4 4-4 4"/></svg>
+            </span>
+          </td>
+        </tr>`;
+      }).join("") || `<tr><td colspan="8" class="py-6 text-center text-slate-500">Nessun treno programmato in circolazione.</td></tr>`;
+    }
+
     function aggiornaInterfaccia() {
-      const selectIds = ["ricerca-partenza", "ricerca-arrivo", "treno-partenza", "treno-arrivo"];
+      const selectIds = ["ricerca-partenza", "ricerca-arrivo", "treno-partenza", "treno-arrivo", "fermata-stazione"];
       selectIds.forEach(id => {
         const el = document.getElementById(id);
-        const prev = el.value;
+        if (!el) return;
+        const prev = normalizzaSarone(el.value);
         el.innerHTML = `<option value="">-- Seleziona stazione --</option>` +
-          db.stazioni.map(s => `<option value="${s}">${s}</option>`).join("");
-        if (db.stazioni.includes(prev)) el.value = prev;
+          db.stazioni.map(s => `<option value="${normalizzaSarone(s)}">${normalizzaSarone(s)}</option>`).join("");
+        if (db.stazioni.some(s => stessaStazione(s, prev))) el.value = prev;
       });
 
       const qrSel = document.getElementById("admin-qr-treno");
       const prevQr = qrSel.value;
       qrSel.innerHTML = `<option value="">-- Seleziona treno --</option>` +
         db.treni.map(t => {
-          const label = `${t.categoria} ${t.numero} (${t.partenza} → ${t.arrivo} • ${formattaData(t.dataViaggio)} ${t.oraP})`;
+          const label = `${t.categoria} ${t.numero} (${normalizzaSarone(t.partenza)} » ${normalizzaSarone(t.arrivo)} • ${formattaData(t.dataViaggio)} ${t.oraP})`;
           return `<option value="${t.id}">${label}</option>`;
         }).join("");
       if ([...qrSel.options].some(o => o.value === prevQr)) qrSel.value = prevQr;
@@ -1671,7 +3221,7 @@
       if (tapTrenoCorrente.id && !tapTrenoCorrente.label) {
         const tMatch = db.treni.find(t => String(t.id) === String(tapTrenoCorrente.id));
         if (tMatch) {
-          tapTrenoCorrente.label = `${tMatch.categoria} ${tMatch.numero} (${tMatch.partenza} → ${tMatch.arrivo} • ${formattaData(tMatch.dataViaggio)} ${tMatch.oraP})`;
+          tapTrenoCorrente.label = `${tMatch.categoria} ${tMatch.numero} (${normalizzaSarone(tMatch.partenza)} » ${normalizzaSarone(tMatch.arrivo)} • ${formattaData(tMatch.dataViaggio)} ${tMatch.oraP})`;
         }
       }
       aggiornaBoxTrenoTap();
@@ -1681,14 +3231,14 @@
       badge.innerText = db.avvisi.length;
       badge.classList.toggle("hidden", db.avvisi.length === 0);
 
-      const urgente = db.avvisi.find(a => a.livello === "Urgente");
-      document.getElementById("banner-urgente").innerHTML = urgente ? `
-        <div onclick="naviga('infomobilita')" class="cursor-pointer bg-ti-red text-white p-4 rounded-2xl shadow-sm flex justify-between items-center">
-          <div class="text-sm">
-            <span class="text-[10px] font-black uppercase bg-white text-ti-red px-2 py-0.5 rounded mr-2">Infomobilità</span>
-            <strong>${urgente.titolo}</strong>: <span class="opacity-90">${urgente.testo}</span>
+      const avvisoRichiamo = db.avvisi.find(a => a.livello === "Urgente") || db.avvisi[0];
+      document.getElementById("banner-urgente").innerHTML = avvisoRichiamo ? `
+        <div onclick="naviga('infomobilita')" class="cursor-pointer bg-white border border-slate-200 hover:border-ti-red text-slate-800 px-5 py-3.5 rounded-2xl shadow-sm flex justify-between items-center transition">
+          <div class="text-sm font-bold flex items-center gap-2">
+            <span class="text-[10px] font-black uppercase bg-ti-red text-white px-2 py-0.5 rounded">Infomobilità</span>
+            <span>${escapeHTML(normalizzaSarone(avvisoRichiamo.titolo))}</span>
           </div>
-          <span class="text-xs font-bold underline whitespace-nowrap ml-2">Dettagli →</span>
+          <span class="text-xs font-bold text-ti-red underline whitespace-nowrap ml-3 inline-flex items-center">Vai a Infomobilità ${frecciaHTML("w-3.5 h-3.5 text-ti-red")}</span>
         </div>` : "";
 
       document.getElementById("lista-infomobilita").innerHTML = db.avvisi.map(a => {
@@ -1700,65 +3250,61 @@
             <span class="text-[11px] font-black uppercase tracking-wider text-slate-600">${a.livello}</span>
             <span class="text-xs text-slate-400">${a.dataOra || ""}</span>
           </div>
-          <h3 class="font-bold text-base text-slate-900">${a.titolo}</h3>
-          <p class="text-sm text-slate-700 mt-1">${a.testo}</p>
+          <h3 class="font-bold text-base text-slate-900">${escapeHTML(normalizzaSarone(a.titolo))}</h3>
+          <p class="text-sm text-slate-700 mt-1">${escapeHTML(normalizzaSarone(a.testo))}</p>
         </div>`;
       }).join("") || `<p class="text-slate-400 text-sm">Circolazione regolare. Nessun avviso attivo.</p>`;
 
       cercaTreni();
-
-      document.getElementById("tabellone-tbody").innerHTML = db.treni.map(t => {
-        const statoColor = t.stato === "In orario" ? "text-emerald-400"
-          : t.stato === "Cancellato" ? "text-red-400 font-black"
-          : "text-amber-400 font-bold";
-        return `<tr class="hover:bg-slate-800/50">
-          <td class="py-3 px-3 font-mono text-xs text-slate-300">${formattaData(t.dataViaggio)}</td>
-          <td class="py-3 px-3">${badgeCategoriaHTML(t.categoria)}</td>
-          <td class="py-3 px-3 font-mono font-bold text-white">${t.numero}</td>
-          <td class="py-3 px-3 text-slate-200">${t.partenza}</td>
-          <td class="py-3 px-3 font-bold text-amber-300">${t.arrivo}</td>
-          <td class="py-3 px-3 font-mono text-xs">${t.oraP} → ${t.oraA}</td>
-          <td class="py-3 px-3 text-xs ${statoColor}">${t.stato}</td>
-        </tr>`;
-      }).join("") || `<tr><td colspan="7" class="py-6 text-center text-slate-500">Nessun treno programmato.</td></tr>`;
+      renderTabellone();
 
       document.getElementById("admin-lista-stazioni").innerHTML = db.stazioni.map(s => `
         <span class="bg-slate-100 border border-slate-200 px-3 py-1 rounded-full text-xs font-bold flex items-center gap-2">
-          ${s} <button onclick="eliminaStazione('${s}')" class="text-ti-red font-black">×</button>
+          ${escapeHTML(normalizzaSarone(s))} <button onclick="eliminaStazione('${normalizzaSarone(s)}')" class="text-ti-red font-black">x</button>
         </span>
       `).join("");
 
       document.getElementById("admin-lista-avvisi").innerHTML = db.avvisi.map(a => `
         <div class="flex justify-between items-center bg-slate-50 p-2.5 rounded-xl border">
-          <span class="text-xs"><strong>[${a.livello}]</strong> ${a.titolo}</span>
+          <span class="text-xs"><strong>[${a.livello}]</strong> ${escapeHTML(normalizzaSarone(a.titolo))}</span>
           <button onclick="eliminaAvviso(${a.id})" class="text-ti-red font-bold text-xs">Elimina</button>
         </div>
       `).join("");
 
       document.getElementById("admin-lista-biglietti").innerHTML = db.biglietti.map(b => {
         const badgePag = b.pagato
-          ? `<span class="bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded">✅ Pagato (PDF sbloccato)</span>`
+          ? `<span class="bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded">Pagato (PDF sbloccato)</span>`
           : (b.metodoPagamento === "bordo"
-              ? `<span class="bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded">🚆 Paga a bordo</span>`
-              : `<span class="bg-red-100 text-ti-red font-bold px-2 py-0.5 rounded">⏳ In attesa di pagamento</span>`);
+              ? `<span class="bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded">Paga a bordo</span>`
+              : `<span class="bg-red-100 text-ti-red font-bold px-2 py-0.5 rounded">In attesa di pagamento</span>`);
+
+        const cambioInfoAdmin = b.stazioneCambio
+          ? ` <span class="text-amber-800 font-bold ml-1">(Cambio a ${escapeHTML(normalizzaSarone(b.stazioneCambio))})</span>`
+          : "";
 
         return `
         <div class="flex flex-wrap justify-between items-center bg-slate-50 p-3 rounded-xl border gap-2">
           <div class="space-y-0.5">
             <div>
               <span class="font-mono font-black bg-slate-200 px-1.5 py-0.5 rounded">${b.pnr}</span>
-              <strong class="ml-1">${b.passeggero}</strong> • € ${b.prezzo}
+              <strong class="ml-1">${escapeHTML(b.passeggero)}</strong> • € ${b.prezzo}
               ${badgePag}
             </div>
-            <div class="text-slate-600">${b.treno}: <strong>${b.partenza} → ${b.arrivo}</strong> (${formattaData(b.dataViaggio)} • ${b.oraP})</div>
+            <div class="text-slate-600 flex flex-wrap items-center">
+              <span>${escapeHTML(b.treno)}: <strong>${escapeHTML(normalizzaSarone(b.partenza))}</strong></span>
+              ${frecciaHTML("w-3 h-3 text-ti-red")}
+              <strong>${escapeHTML(normalizzaSarone(b.arrivo))}</strong>
+              ${cambioInfoAdmin}
+              <span class="ml-1">(${formattaData(b.dataViaggio)} • ${normalizzaOraDisplay(b.oraP)} - ${normalizzaOraDisplay(b.oraA)})</span>
+            </div>
           </div>
           <div class="flex items-center gap-1.5">
             ${
               !b.pagato
-                ? `<button onclick="approvaPagamentoBiglietto('${b.pnr}')" class="bg-[#00685E] hover:opacity-90 text-white font-bold px-3 py-1.5 rounded-lg">✅ Dai OK (Sblocca PDF)</button>`
+                ? `<button onclick="approvaPagamentoBiglietto('${b.pnr}')" class="bg-[#00685E] hover:opacity-90 text-white font-bold px-3 py-1.5 rounded-lg">Dai OK (Sblocca PDF)</button>`
                 : `<button onclick="revocaPagamentoBiglietto('${b.pnr}')" class="bg-amber-500 text-white font-bold px-2.5 py-1.5 rounded-lg">Annulla OK</button>`
             }
-            <button onclick="eliminaBigliettoAdmin('${b.pnr}')" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-2 py-1.5 rounded-lg font-bold">🗑️</button>
+            <button onclick="eliminaBigliettoAdmin('${b.pnr}')" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-2 py-1.5 rounded-lg font-bold">Elimina</button>
           </div>
         </div>`;
       }).join("") || `<p class="text-slate-400">Nessun biglietto richiesto finora.</p>`;
@@ -1784,19 +3330,39 @@
       const soloPrimoTap = Object.values(gruppiUtente).filter(lista => lista.length % 2 === 1);
       document.getElementById("admin-riepilogo-tap-aperti").innerHTML = soloPrimoTap.length > 0
         ? `<div class="bg-amber-50 border border-amber-300 p-3 rounded-xl text-xs">
-            <div class="font-black text-amber-900 mb-1">⚠️ Passeggeri con SOLO 1° TAP effettuato (2° Tap mancante):</div>
+            <div class="font-black text-amber-900 mb-1">Passeggeri con SOLO 1° TAP effettuato (2° Tap mancante):</div>
             <div class="flex flex-wrap gap-2">
               ${soloPrimoTap.map(lista => {
                 const ultimo = lista[lista.length - 1];
                 return `<span class="bg-white border border-amber-300 px-2.5 py-1 rounded-full font-bold text-amber-950">
-                  ${ultimo.passeggero} — Treno: ${ultimo.treno} (ore ${ultimo.ora})
+                  ${escapeHTML(ultimo.passeggero)} — Treno: ${formattaTestoConFrecceHTML(ultimo.treno)} (ore ${ultimo.ora})
                 </span>`;
               }).join("")}
             </div>
            </div>`
         : `<div class="bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl text-xs text-emerald-800 font-semibold">
-            ✅ Tutti i passeggeri hanno completato sia il 1° sia il 2° Tap.
+            Tutti i passeggeri hanno completato sia il 1° sia il 2° Tap.
            </div>`;
+
+      const coppieCompletate = [];
+      Object.values(gruppiUtente).forEach(lista => {
+        for (let i = 0; i + 1 < lista.length; i += 2) {
+          coppieCompletate.push({ inizio: lista[i], fine: lista[i + 1] });
+        }
+      });
+
+      document.getElementById("admin-riepilogo-tap-completi").innerHTML = coppieCompletate.length > 0
+        ? `<div class="bg-slate-50 border border-slate-200 p-3 rounded-xl text-xs space-y-1.5">
+            <div class="font-black text-slate-700 flex items-center">Tratte completate (1° Tap ${frecciaHTML("w-3 h-3 text-ti-red")} 2° Tap):</div>
+            ${coppieCompletate.slice(-8).reverse().map(c => {
+              const dist = calcolaDistanzaKm(c.inizio.lat, c.inizio.lng, c.fine.lat, c.fine.lng);
+              return `<div class="flex flex-wrap justify-between items-center bg-white border border-slate-200/80 px-2.5 py-1.5 rounded-lg">
+                <span class="flex flex-wrap items-center"><strong>${escapeHTML(c.inizio.passeggero)}</strong> • ${c.inizio.ora} ${frecciaHTML("w-3 h-3 text-slate-400")} ${c.fine.ora} (${formattaTestoConFrecceHTML(c.inizio.treno)})</span>
+                <span class="font-mono text-[#00685E] font-bold">${dist !== null ? dist + " km" : "GPS parziale"}</span>
+              </div>`;
+            }).join("")}
+           </div>`
+        : "";
 
       const tapsDaMostrare = [...tapConNumero].reverse();
       document.getElementById("admin-lista-taps").innerHTML = tapsDaMostrare.map(t => {
@@ -1807,18 +3373,18 @@
 
         const posHtml = (t.lat !== null && t.lat !== undefined && t.lng !== null && t.lng !== undefined)
           ? `<a href="https://www.google.com/maps?q=${t.lat},${t.lng}" target="_blank" rel="noopener" class="text-[#00685E] underline font-bold">
-               📍 ${t.lat}, ${t.lng} (Mappa)
+               ${t.lat}, ${t.lng} (Mappa)
              </a>`
-          : `<span class="text-slate-400">📍 Posizione non disponibile</span>`;
+          : `<span class="text-slate-400">Posizione non disponibile</span>`;
 
         return `
         <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center bg-slate-50 p-3 rounded-xl border gap-2">
           <div class="space-y-1">
             <div class="flex flex-wrap items-center gap-2">
               ${badgeTap}
-              <strong>${t.passeggero}</strong>
+              <strong>${escapeHTML(t.passeggero)}</strong>
             </div>
-            <div class="text-slate-700">Treno convalidato: <strong>${t.treno}</strong></div>
+            <div class="text-slate-700">Treno convalidato: <strong>${formattaTestoConFrecceHTML(t.treno)}</strong></div>
             <div class="text-[11px]">${posHtml}</div>
           </div>
           <span class="font-mono text-slate-500 text-xs">${formattaData(t.data)} • ${t.ora}</span>
@@ -1828,36 +3394,80 @@
       document.getElementById("admin-lista-treni").innerHTML = db.treni.map(t => {
         const badgeStatoAdmin = t.stato === "In orario" ? "bg-emerald-100 text-emerald-800"
           : t.stato === "Cancellato" ? "bg-red-100 text-ti-red"
+          : (t.stato === "ND" || t.stato === "Non partito") ? "bg-slate-200 text-slate-800"
           : "bg-amber-100 text-amber-800";
+        const fermateStr = (Array.isArray(t.fermate) && t.fermate.length > 0)
+          ? `<div class="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center">Fermate: ${t.fermate.map(f => `${escapeHTML(normalizzaSarone(f.stazione))} (${f.ora}, € ${Number(f.prezzoDaPartenza).toFixed(2)})`).join(frecciaHTML("w-3 h-3 text-slate-400"))}</div>`
+          : "";
+        const dicituraMotivo = getDicituraMotivo(t);
 
         return `
-        <div class="flex flex-wrap justify-between items-center bg-slate-50 p-3 rounded-xl border gap-3 text-xs">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="bg-slate-200 font-bold px-2 py-0.5 rounded">${formattaData(t.dataViaggio)}</span>
-            ${badgeCategoriaHTML(t.categoria)}
-            <strong>${t.numero}</strong>
-            <span>| ${t.partenza} (${t.oraP}) → ${t.arrivo} (${t.oraA}) | € ${Number(t.prezzo).toFixed(2)}</span>
-            <span class="font-bold px-2 py-0.5 rounded ${badgeStatoAdmin}">Stato: ${t.stato}</span>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-1.5">
-            <button onclick="cambiaStatoTreno(${t.id}, 'In orario')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg font-bold">
-              In orario
-            </button>
-
-            <div class="flex items-center bg-white border border-slate-300 rounded-lg overflow-hidden">
-              <input type="number" min="1" id="ritardo-min-${t.id}" placeholder="Min" class="w-14 px-2 py-1 text-center outline-none" />
-              <button onclick="impostaRitardoCustom(${t.id})" class="bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 font-bold">
-                +Ritardo
-              </button>
+        <div class="flex flex-col bg-slate-50 p-3.5 rounded-xl border gap-3 text-xs">
+          <div class="flex flex-wrap justify-between items-start gap-3">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="bg-slate-200 font-bold px-2 py-0.5 rounded">${formattaData(t.dataViaggio)}</span>
+                ${badgeCategoriaHTML(t.categoria)}
+                <strong>${t.numero}</strong>
+                <span class="inline-flex items-center">| ${escapeHTML(normalizzaSarone(t.partenza))} (${t.oraP}) ${frecciaHTML("w-3 h-3 text-ti-red")} ${escapeHTML(normalizzaSarone(t.arrivo))} (${t.oraA}) | € ${Number(t.prezzo).toFixed(2)}</span>
+                <span class="font-bold px-2 py-0.5 rounded ${badgeStatoAdmin}">
+                  Stato: ${t.stato}${dicituraMotivo ? ` — ${escapeHTML(dicituraMotivo)}` : ''}
+                </span>
+              </div>
+              ${fermateStr}
             </div>
 
-            <button onclick="cambiaStatoTreno(${t.id}, 'Cancellato')" class="bg-red-600 hover:bg-red-700 text-white px-2.5 py-1 rounded-lg font-bold">
-              Cancellato
-            </button>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button onclick="cambiaStatoTreno(${t.id}, 'In orario')" class="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg font-bold">
+                In orario
+              </button>
 
-            <button onclick="eliminaTreno(${t.id})" title="Rimuovi definitivamente dal database" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-2 py-1 rounded-lg font-bold ml-1">
-              🗑️
+              <button onclick="cambiaStatoTreno(${t.id}, 'Non partito')" class="bg-sky-700 hover:bg-sky-800 text-white px-2.5 py-1 rounded-lg font-bold">
+                Non partito
+              </button>
+
+              <button onclick="cambiaStatoTreno(${t.id}, 'ND')" class="bg-slate-600 hover:bg-slate-700 text-white px-2.5 py-1 rounded-lg font-bold">
+                ND
+              </button>
+
+              <div class="flex items-center bg-white border border-slate-300 rounded-lg overflow-hidden">
+                <input type="number" min="1" id="ritardo-min-${t.id}" placeholder="Min" class="w-14 px-2 py-1 text-center outline-none" />
+                <button onclick="impostaRitardoCustom(${t.id})" class="bg-amber-500 hover:bg-amber-600 text-white px-2 py-1 font-bold">
+                  +Ritardo
+                </button>
+              </div>
+
+              <button onclick="cambiaStatoTreno(${t.id}, 'Cancellato')" class="bg-red-600 hover:bg-red-700 text-white px-2.5 py-1 rounded-lg font-bold">
+                Cancellato
+              </button>
+
+              <button onclick="apriModificaTreno(${t.id})" class="bg-slate-800 hover:bg-black text-white px-2.5 py-1 rounded-lg font-bold">
+                Modifica
+              </button>
+
+              <button onclick="duplicaTreno(${t.id})" class="bg-[#00685E] hover:opacity-90 text-white px-2.5 py-1 rounded-lg font-bold">
+                Duplica
+              </button>
+
+              <button onclick="eliminaTreno(${t.id})" title="Rimuovi definitivamente dal database" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-2 py-1 rounded-lg font-bold ml-1">
+                Elimina
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/80">
+            <label for="motivo-stato-${t.id}" class="text-[11px] font-bold text-slate-600">
+              Motivo (se Ritardo / Cancellato):
+            </label>
+            <input
+              type="text"
+              id="motivo-stato-${t.id}"
+              value="${escapeHTML(t.motivoStato || '')}"
+              placeholder="Es. guasto all'infrastruttura ferroviaria / sciopero..."
+              class="flex-grow min-w-[220px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:border-ti-red"
+            />
+            <button onclick="salvaMotivoTreno(${t.id})" class="bg-slate-800 hover:bg-black text-white px-3 py-1.5 rounded-lg font-bold">
+              Salva motivo
             </button>
           </div>
         </div>`;
