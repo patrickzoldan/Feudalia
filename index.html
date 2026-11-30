@@ -659,7 +659,7 @@
                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
                 <div>
                   <h3 class="font-black text-sm sm:text-base uppercase tracking-wide">Treni Attualmente in Circolazione - Avanza Fermate</h3>
-                  <p class="text-[11px] text-slate-400">Spunta le fermate già effettuate o imposta l'orario di partenza effettiva per aggiornare a catena le fermate successive</p>
+                  <p class="text-[11px] text-slate-400">Imposta/spunta la partenza effettiva per aggiornare a catena le fermate seguenti e l'arrivo effettivo tramite apposito tap</p>
                 </div>
               </div>
               <span id="admin-contatore-circolazione" class="text-xs font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-3 py-1 rounded-full">0 treni</span>
@@ -1152,22 +1152,10 @@
         .replace(/"/g, "&quot;");
     }
 
-    function estraiMinutiRitardo(treno) {
+    function estraiMinutiRitardoManuale(treno) {
       if (!treno || !treno.stato) return 0;
-      const match = String(treno.stato).match(/ritardo\s+(\d+)\s*min/i);
+      const match = String(treno.stato).match(/ritardo\s+(-?\d+)\s*min/i);
       return match ? parseInt(match[1], 10) : 0;
-    }
-
-    function getDicituraStatoSemplice(treno) {
-      const stato = String(treno.stato || "In orario").trim();
-      const motivo = normalizzaSarone((treno.motivoStato || "").trim());
-      if (/^ritardo/i.test(stato)) {
-        return motivo ? `Ritardo (${motivo})` : "Ritardo";
-      }
-      if (stato === "Cancellato") {
-        return motivo ? `Cancellato (${motivo})` : "Cancellato";
-      }
-      return stato;
     }
 
     function oraInMinuti(oraStr) {
@@ -1194,6 +1182,17 @@
       return diff;
     }
 
+    // Scostamento in minuti con segno (- per anticipo, + per ritardo)
+    function scostamentoMinutiConSegno(oraProgStr, oraEffStr) {
+      const mProg = oraInMinuti(oraProgStr);
+      const mEff = oraInMinuti(oraEffStr);
+      if (mProg === null || mEff === null) return null;
+      let diff = mEff - mProg;
+      if (diff > 720) diff -= 1440;
+      if (diff < -720) diff += 1440;
+      return diff;
+    }
+
     function getPartenzeEffettiveMap(treno) {
       if (!treno || !treno.partenzeEffettive || typeof treno.partenzeEffettive !== "object") {
         return {};
@@ -1208,10 +1207,25 @@
       return clean;
     }
 
-    // Calcola orari a catena a partire dalla partenza effettiva spuntata o impostata
-    function calcolaOrariFermata(treno, punti, idx, oraProgStr, ritardoMin) {
-      const rit = ritardoMin || 0;
+    // Mappa separata per gli arrivi effettivi registrati tramite tap arrivo
+    function getArriviEffettiviMap(treno) {
+      if (!treno || !treno.arriviEffettivi || typeof treno.arriviEffettivi !== "object") {
+        return {};
+      }
+      const clean = {};
+      Object.keys(treno.arriviEffettivi).forEach(k => {
+        const val = treno.arriviEffettivi[k];
+        if (isOraValida(val)) {
+          clean[String(k)] = String(val).trim();
+        }
+      });
+      return clean;
+    }
+
+    // Calcola gli orari a catena da partenza effettiva; l'arrivo effettivo deriva dal tap arrivo
+    function calcolaOrariFermata(treno, punti, idx, oraProgStr) {
       const partEffMap = getPartenzeEffettiveMap(treno);
+      const arrEffMap = getArriviEffettiviMap(treno);
       const isOrigine = idx === 0;
       const isCapolinea = idx === punti.length - 1;
 
@@ -1219,40 +1233,48 @@
       const arrStimato = oraStimata;
       const partStimata = oraStimata;
 
-      let arrEffettivo = oraStimata !== "ND" ? aggiungiMinutiOraStr(oraStimata, rit) : "ND";
-      let partEffettiva = oraStimata !== "ND" ? aggiungiMinutiOraStr(oraStimata, rit) : "ND";
+      let partEffettiva = oraStimata;
+      let arrEffettivo = isOraValida(arrEffMap[String(idx)]) ? arrEffMap[String(idx)] : "ND";
 
-      // Trova l'ultima fermata <= idx che ha una partenza effettiva registrata
-      let anchorIdx = -1;
+      // Trova l'ultima partenza effettiva registrata a indice <= idx per ricalcolare a catena
+      let anchorPartIdx = -1;
       for (let i = idx; i >= 0; i--) {
         if (isOraValida(partEffMap[String(i)])) {
-          anchorIdx = i;
+          anchorPartIdx = i;
           break;
         }
       }
 
-      if (anchorIdx !== -1) {
-        const anchorPartEff = partEffMap[String(anchorIdx)];
-        if (anchorIdx === idx) {
+      if (anchorPartIdx !== -1) {
+        const anchorPartEff = partEffMap[String(anchorPartIdx)];
+        if (anchorPartIdx === idx) {
           partEffettiva = anchorPartEff;
-          if (idx > 0) {
-            const prevPt = punti[idx - 1];
-            const prevPartEff = isOraValida(partEffMap[String(idx - 1)]) ? partEffMap[String(idx - 1)] : null;
-            if (prevPartEff && isOraValida(prevPt.ora) && isOraValida(oraProgStr)) {
-              const durataTratta = differenzaMinutiCircolari(prevPt.ora, oraProgStr);
-              if (durataTratta !== null) {
-                arrEffettivo = aggiungiMinutiOraStr(prevPartEff, durataTratta);
-              }
-            }
-          }
         } else {
-          const anchorPt = punti[anchorIdx];
+          const anchorPt = punti[anchorPartIdx];
           if (isOraValida(anchorPt.ora) && isOraValida(oraProgStr)) {
             const durataDaAnchor = differenzaMinutiCircolari(anchorPt.ora, oraProgStr);
             if (durataDaAnchor !== null) {
-              arrEffettivo = aggiungiMinutiOraStr(anchorPartEff, durataDaAnchor);
-              partEffettiva = arrEffettivo;
+              partEffettiva = aggiungiMinutiOraStr(anchorPartEff, durataDaAnchor);
             }
+          }
+        }
+      }
+
+      // Se non è stato fatto un tap di arrivo esplicito su questa fermata,
+      // ma esiste una partenza effettiva precedente, calcola l'arrivo a catena sul tratto precedente
+      if (!isOraValida(arrEffMap[String(idx)]) && !isOrigine && anchorPartIdx !== -1) {
+        const prevIdx = idx - 1;
+        const prevPt = punti[prevIdx];
+        const prevPartEff = isOraValida(partEffMap[String(prevIdx)])
+          ? partEffMap[String(prevIdx)]
+          : (anchorPartIdx < idx && isOraValida(partEffMap[String(anchorPartIdx)]) && isOraValida(prevPt.ora)
+              ? aggiungiMinutiOraStr(partEffMap[String(anchorPartIdx)], differenzaMinutiCircolari(punti[anchorPartIdx].ora, prevPt.ora))
+              : null);
+
+        if (prevPartEff && isOraValida(prevPt.ora) && isOraValida(oraProgStr)) {
+          const durataTratta = differenzaMinutiCircolari(prevPt.ora, oraProgStr);
+          if (durataTratta !== null) {
+            arrEffettivo = aggiungiMinutiOraStr(prevPartEff, durataTratta);
           }
         }
       }
@@ -1264,8 +1286,71 @@
         arrEffettivo,
         partStimata,
         partEffettiva,
-        partenzaEffettivaSalvata: partEffMap[String(idx)] || ""
+        partenzaEffettivaSalvata: partEffMap[String(idx)] || "",
+        arrivoEffettivoSalvato: arrEffMap[String(idx)] || ""
       };
+    }
+
+    // Calcola il delta automatico (in minuti) dalle partenze/arrivi effettivi e lo somma al ritardo manuale
+    function calcolaRitardoTotaleMinuti(treno) {
+      if (!treno || treno.stato === "Cancellato") return 0;
+      const manuale = estraiMinutiRitardoManuale(treno);
+      const punti = getItinerarioCompletoTreno(treno);
+      const partEffMap = getPartenzeEffettiveMap(treno);
+      const arrEffMap = getArriviEffettiviMap(treno);
+
+      let deltaAuto = null;
+
+      // Considera lo scostamento più recente registrato tra arrivi effettivi e partenze effettive
+      for (let i = punti.length - 1; i >= 0; i--) {
+        const arrEff = arrEffMap[String(i)];
+        if (isOraValida(arrEff) && isOraValida(punti[i].ora)) {
+          deltaAuto = scostamentoMinutiConSegno(punti[i].ora, arrEff);
+          break;
+        }
+        const partEff = partEffMap[String(i)];
+        if (isOraValida(partEff) && isOraValida(punti[i].ora)) {
+          deltaAuto = scostamentoMinutiConSegno(punti[i].ora, partEff);
+          break;
+        }
+      }
+
+      return (deltaAuto !== null ? deltaAuto : 0) + manuale;
+    }
+
+    function estraiMinutiRitardo(treno) {
+      return calcolaRitardoTotaleMinuti(treno);
+    }
+
+    function formattaDeltaMinutiConSegno(min) {
+      if (!min || min === 0) return "0";
+      return min > 0 ? `+${min}` : `${min}`;
+    }
+
+    function getDicituraStatoSemplice(treno) {
+      const stato = String(treno.stato || "In orario").trim();
+      const motivo = normalizzaSarone((treno.motivoStato || "").trim());
+      const totMin = calcolaRitardoTotaleMinuti(treno);
+
+      if (stato === "Cancellato") {
+        return motivo ? `Cancellato (${motivo})` : "Cancellato";
+      }
+
+      if (totMin > 0) {
+        const base = `Ritardo +${totMin} min`;
+        return motivo ? `${base} (${motivo})` : base;
+      }
+
+      if (totMin < 0) {
+        const base = `Anticipo ${totMin} min`;
+        return motivo ? `${base} (${motivo})` : base;
+      }
+
+      if (/^ritardo/i.test(stato)) {
+        return motivo ? `Ritardo (${motivo})` : "Ritardo";
+      }
+
+      return motivo ? `${stato} (${motivo})` : stato;
     }
 
     function aggiungiGiorniISO(isoDate, giorni) {
@@ -1354,7 +1439,7 @@
         }
       }
 
-      const ritMin = estraiMinutiRitardo(treno);
+      const ritMin = calcolaRitardoTotaleMinuti(treno);
       dataArrivo.setMinutes(dataArrivo.getMinutes() + ritMin);
 
       return new Date().getTime() > dataArrivo.getTime();
@@ -1368,7 +1453,7 @@
       const tsP = calcolaTimestampEventoTreno(treno, treno.oraP, 0);
       const tsA = calcolaTimestampEventoTreno(treno, treno.oraA, pts.length - 1);
       if (tsP === null || tsA === null) return false;
-      const ritMs = estraiMinutiRitardo(treno) * 60000;
+      const ritMs = calcolaRitardoTotaleMinuti(treno) * 60000;
       const now = new Date().getTime();
       return now >= tsP && now <= (tsA + ritMs);
     }
@@ -1606,6 +1691,7 @@
             motivoStato: normalizzaSarone(t.motivoStato || ""),
             fermateEffettuate: Array.isArray(t.fermateEffettuate) ? t.fermateEffettuate.map(Number) : [],
             partenzeEffettive: (t.partenzeEffettive && typeof t.partenzeEffettive === "object") ? t.partenzeEffettive : {},
+            arriviEffettivi: (t.arriviEffettivi && typeof t.arriviEffettivi === "object") ? t.arriviEffettivi : {},
             fermate: Array.isArray(t.fermate)
               ? t.fermate.map(f => ({
                   ...f,
@@ -1731,11 +1817,19 @@
       return maxIdx;
     }
 
-   // Visualizzazione unita fermate + stato treno
+    function classeColoreScostamento(oraProgStr, oraEffStr, manualeMin = 0) {
+      const scost = scostamentoMinutiConSegno(oraProgStr, oraEffStr);
+      const tot = (scost !== null ? scost : 0) + (manualeMin || 0);
+      if (tot > 0) return "font-black text-amber-600";
+      return "font-black text-[#00685E]";
+    }
+
+    // Visualizzazione unita fermate + stato treno
     function renderSchedaLiveTreno(t, opzioni = {}) {
       const compatto = Boolean(opzioni.compatto);
       const punti = getItinerarioCompletoTreno(t);
-      const ritMin = estraiMinutiRitardo(t);
+      const totMin = calcolaRitardoTotaleMinuti(t);
+      const manualeMin = estraiMinutiRitardoManuale(t);
       const dicituraStato = getDicituraStatoSemplice(t);
       const isCancellato = t.stato === "Cancellato";
 
@@ -1744,7 +1838,7 @@
       const spuntateSet = new Set(Array.isArray(t.fermateEffettuate) ? t.fermateEffettuate.map(Number) : []);
 
       const nowTs = new Date().getTime();
-      const ritMs = ritMin * 60000;
+      const ritMs = totMin * 60000;
       const tsPartenza = calcolaTimestampEventoTreno(t, t.oraP, 0);
       const tsArrivo = calcolaTimestampEventoTreno(t, t.oraA, punti.length - 1);
 
@@ -1755,7 +1849,7 @@
         badgeFaseClass = "bg-red-100 text-red-800";
       } else if (ultimaEffIdx >= punti.length - 1) {
         faseTreno = "Arrivato";
-        badgeFaseClass = "bg-slate-200 text-slate-800";
+        badgeFaseClass = "bg-emerald-100 text-[#00685E]";
       } else if (haSpuntaManuale || (tsPartenza !== null && tsArrivo !== null && nowTs >= tsPartenza && nowTs <= tsArrivo + ritMs)) {
         faseTreno = "In corsa";
         badgeFaseClass = "bg-emerald-100 text-emerald-800";
@@ -1771,21 +1865,11 @@
         });
       }
 
-      const isOraInRitardo = (stimataStr, effettivaStr) => {
-        if (ritMin > 0) return true;
-        const mStim = oraInMinuti(stimataStr);
-        const mEff = oraInMinuti(effettivaStr);
-        if (mStim === null || mEff === null) return false;
-        let diff = mEff - mStim;
-        if (diff < -720) diff += 1440;
-        return diff > 0;
-      };
-
       const fermateHtml = punti.map((pt, idx) => {
         const isLast = idx === punti.length - 1;
         const effettuata = !isCancellato && indiceSuperato >= idx;
         const spuntataAdmin = !isCancellato && spuntateSet.has(idx);
-        const orari = calcolaOrariFermata(t, punti, idx, pt.ora, ritMin);
+        const orari = calcolaOrariFermata(t, punti, idx, pt.ora);
 
         const dotHtml = effettuata
           ? `<div class="w-3.5 h-3.5 rounded-full bg-ti-red border-2 border-white ring-2 ring-ti-red mt-1 z-10"></div>`
@@ -1796,14 +1880,11 @@
           : "";
 
         const stileStimato = "font-semibold text-slate-800";
-        const arrEffInRitardo = isOraInRitardo(orari.arrStimato, orari.arrEffettivo);
-        const partEffInRitardo = isOraInRitardo(orari.partStimata, orari.partEffettiva);
-
-        const stileArrEff = spuntataAdmin
-          ? `font-black ${arrEffInRitardo ? 'text-amber-600' : 'text-[#00685E]'}`
+        const stileArrEff = (spuntataAdmin || isOraValida(orari.arrivoEffettivoSalvato))
+          ? classeColoreScostamento(orari.arrStimato, orari.arrEffettivo, manualeMin)
           : stileStimato;
-        const stilePartEff = spuntataAdmin
-          ? `font-black ${partEffInRitardo ? 'text-amber-600' : 'text-[#00685E]'}`
+        const stilePartEff = (spuntataAdmin || isOraValida(orari.partenzaEffettivaSalvato))
+          ? classeColoreScostamento(orari.partStimata, orari.partEffettiva, manualeMin)
           : stileStimato;
 
         let boxOrariHtml = "";
@@ -1879,6 +1960,10 @@
         </div>`;
       }).join("");
 
+      const statoHeaderColor = isCancellato
+        ? "text-red-400"
+        : (totMin > 0 ? "text-amber-400" : "text-emerald-400");
+
       return `
       <div class="border border-slate-200 rounded-2xl overflow-hidden bg-slate-50/80 ${compatto ? '' : 'mb-4'}">
         <div class="bg-slate-900 text-white px-3.5 py-2.5 flex flex-wrap justify-between items-center gap-2">
@@ -1897,8 +1982,8 @@
           </div>
 
           <div class="text-right">
-            <div class="text-xs font-black ${ritMin > 0 ? 'text-amber-400' : isCancellato ? 'text-red-400' : 'text-emerald-400'}">
-              ${escapeHTML(dicituraStato)}${ritMin > 0 ? ` (+${ritMin} min)` : ''}
+            <div class="text-xs font-black ${statoHeaderColor}">
+              ${escapeHTML(dicituraStato)}
             </div>
             <div class="text-[10px] text-slate-400 font-mono">
               Fermate effettuate: ${Math.max(0, indiceSuperato + 1)}/${punti.length}
@@ -1985,7 +2070,6 @@
       row.classList.toggle("hidden");
     }
 
-    // Stato treno nei biglietti -> apre la finestra a tutto schermo unita alle fermate
     function apriStatoBigliettoTuttoSchermo(pnr) {
       const b = mieiBigliettiLocali.find(x => x.pnr === pnr) || db.biglietti.find(x => x.pnr === pnr);
       if (!b) return;
@@ -2064,7 +2148,7 @@
       if (oraUsata) {
         const adesso = new Date();
         const tsPartenza = calcolaTimestampEventoTreno(primaTratta.treno, oraUsata, primaTratta.idxSalita);
-        const ritMin = estraiMinutiRitardo(primaTratta.treno);
+        const ritMin = calcolaRitardoTotaleMinuti(primaTratta.treno);
         if (tsPartenza !== null) {
           const diffMinuti = ((tsPartenza + ritMin * 60000) - adesso.getTime()) / (1000 * 60);
           if (diffMinuti < 5) {
@@ -2218,7 +2302,7 @@
         const idxP1 = punti1.findIndex(pt => stessaStazione(pt.stazione, pCercata));
         if (idxP1 === -1 || idxP1 >= punti1.length - 1) return;
 
-        const ritardo1Min = estraiMinutiRitardo(t1);
+        const ritardo1Min = calcolaRitardoTotaleMinuti(t1);
 
         for (let i1 = idxP1 + 1; i1 < punti1.length; i1++) {
           const puntoCambio1 = punti1[i1];
@@ -2244,7 +2328,7 @@
             const idxA2 = punti2.findIndex((pt, k) => k > idxCambio2 && stessaStazione(pt.stazione, aCercata));
             if (idxA2 === -1) return;
 
-            const ritardo2Min = estraiMinutiRitardo(t2);
+            const ritardo2Min = calcolaRitardoTotaleMinuti(t2);
             const puntoPartenza2 = punti2[idxCambio2];
             const tsPartenza2Prog = calcolaTimestampEventoTreno(t2, puntoPartenza2.ora, idxCambio2);
             const tsPartenza2Eff = tsPartenza2Prog !== null ? tsPartenza2Prog + ritardo2Min * 60000 : null;
@@ -2356,7 +2440,6 @@
       return risultati;
     }
 
-    // Pulsante a scomparsa per le prossime 5 soluzioni di oggi in partenza prima
     function toggleProssimeSoluzioniOggi() {
       prossimeOggiAperte = !prossimeOggiAperte;
       const box = document.getElementById("box-prossime-oggi");
@@ -2545,17 +2628,17 @@
     function renderStatoSinteticoTreniSoluzione(sol) {
       return sol.tratte.map((tr, idx) => {
         const t = tr.treno;
-        const ritMin = estraiMinutiRitardo(t);
+        const totMin = calcolaRitardoTotaleMinuti(t);
         const dicitura = getDicituraStatoSemplice(t);
         const isCancellato = t.stato === "Cancellato";
         const badgeStyle = isCancellato
           ? "bg-red-100 text-red-800 border-red-200"
-          : ritMin > 0
+          : totMin > 0
             ? "bg-amber-100 text-amber-900 border-amber-300"
             : "bg-emerald-50 text-[#00685E] border-emerald-200";
         const prefisso = sol.tratte.length > 1 ? `Tratta ${idx + 1} (${t.categoria} ${t.numero}): ` : `${t.categoria} ${t.numero}: `;
         return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${badgeStyle}">
-          ${escapeHTML(prefisso + dicitura)}${ritMin > 0 ? ` (+${ritMin} min)` : ''}
+          ${escapeHTML(prefisso + dicitura)}
         </span>`;
       }).join(" ");
     }
@@ -2892,7 +2975,6 @@
       return "Paga ora (attesa OK)";
     }
 
-    // PDF formato A4 con logo più grande in alto
     async function generaPDFBiglietto(b) {
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
@@ -3384,28 +3466,37 @@
       const t = db.treni.find(x => String(x.id) === String(trenoId));
       if (!t) return;
       const punti = getItinerarioCompletoTreno(t);
+      const isOrigine = idxFermata === 0;
+      const isCapolinea = idxFermata === punti.length - 1;
       const corrente = new Set(Array.isArray(t.fermateEffettuate) ? t.fermateEffettuate.map(Number) : []);
       const partEffMap = getPartenzeEffettiveMap(t);
+      const arrEffMap = getArriviEffettiviMap(t);
 
       if (checked) {
         for (let i = 0; i <= idxFermata; i++) {
           corrente.add(i);
         }
-        if (!isOraValida(partEffMap[String(idxFermata)])) {
+        if (!isCapolinea && !isOraValida(partEffMap[String(idxFermata)])) {
           partEffMap[String(idxFermata)] = getOraAdessoHHMM();
+        }
+        if (!isOrigine && !isOraValida(arrEffMap[String(idxFermata)])) {
+          arrEffMap[String(idxFermata)] = getOraAdessoHHMM();
         }
       } else {
         for (let i = idxFermata; i < punti.length; i++) {
           corrente.delete(i);
           delete partEffMap[String(i)];
+          delete arrEffMap[String(i)];
         }
       }
 
       t.fermateEffettuate = [...corrente].sort((a, b) => a - b);
       t.partenzeEffettive = partEffMap;
+      t.arriviEffettivi = arrEffMap;
       await salvaDatabase();
     }
 
+    // Tap partenza: aggiorna la partenza effettiva e ricalcola a catena le fermate successive
     async function salvaPartenzaEffettivaFermata(trenoId, idxFermata) {
       const t = db.treni.find(x => String(x.id) === String(trenoId));
       if (!t) return;
@@ -3430,6 +3521,31 @@
       await salvaDatabase();
     }
 
+    // Tap arrivo: imposta l'arrivo effettivo della fermata senza alterare la partenza effettiva
+    async function salvaArrivoEffettivoFermata(trenoId, idxFermata) {
+      const t = db.treni.find(x => String(x.id) === String(trenoId));
+      if (!t) return;
+      const input = document.getElementById(`arr-eff-${trenoId}-${idxFermata}`);
+      if (!input) return;
+
+      const nuovaOra = (input.value || "").trim();
+      const arrEffMap = getArriviEffettiviMap(t);
+      const corrente = new Set(Array.isArray(t.fermateEffettuate) ? t.fermateEffettuate.map(Number) : []);
+
+      if (isOraValida(nuovaOra)) {
+        arrEffMap[String(idxFermata)] = nuovaOra;
+        for (let i = 0; i <= idxFermata; i++) {
+          corrente.add(i);
+        }
+      } else {
+        delete arrEffMap[String(idxFermata)];
+      }
+
+      t.arriviEffettivi = arrEffMap;
+      t.fermateEffettuate = [...corrente].sort((a, b) => a - b);
+      await salvaDatabase();
+    }
+
     function renderSezioneCircolazioneAdmin() {
       const box = document.getElementById("admin-lista-treni-circolazione");
       const cont = document.getElementById("admin-contatore-circolazione");
@@ -3444,17 +3560,54 @@
       }
 
       box.innerHTML = inCorso.map(t => {
-        const ritMin = estraiMinutiRitardo(t);
+        const totMin = calcolaRitardoTotaleMinuti(t);
         const dicituraStato = getDicituraStatoSemplice(t);
         const punti = getItinerarioCompletoTreno(t);
         const effSet = new Set(Array.isArray(t.fermateEffettuate) ? t.fermateEffettuate.map(Number) : []);
 
         const checklistHtml = punti.map((pt, idx) => {
           const isChecked = effSet.has(idx);
-          const orari = calcolaOrariFermata(t, punti, idx, pt.ora, ritMin);
-          const oraInputVal = isOraValida(orari.partenzaEffettivaSalvata)
+          const orari = calcolaOrariFermata(t, punti, idx, pt.ora);
+          const oraPartVal = isOraValida(orari.partenzaEffettivaSalvata)
             ? orari.partenzaEffettivaSalvata
             : (isChecked && isOraValida(orari.partEffettiva) ? orari.partEffettiva : "");
+          const oraArrVal = isOraValida(orari.arrivoEffettivoSalvato)
+            ? orari.arrivoEffettivoSalvato
+            : (isChecked && isOraValida(orari.arrEffettivo) ? orari.arrEffettivo : "");
+
+          const controlloArrivoHtml = !orari.isOrigine ? `
+            <div class="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-slate-800 text-[11px]">
+              <span class="text-slate-400">Tap arrivo:</span>
+              <input
+                type="time"
+                id="arr-eff-${t.id}-${idx}"
+                value="${oraArrVal}"
+                class="bg-slate-800 border border-slate-600 text-white rounded px-2 py-0.5 font-mono text-xs"
+              />
+              <button
+                type="button"
+                onclick="salvaArrivoEffettivoFermata('${t.id}', ${idx})"
+                class="bg-sky-600 hover:bg-sky-500 text-white font-bold px-2.5 py-0.5 rounded text-[11px]">
+                Registra arrivo
+              </button>
+            </div>` : "";
+
+          const controlloPartenzaHtml = !orari.isCapolinea ? `
+            <div class="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-slate-800 text-[11px]">
+              <span class="text-slate-400">Tap partenza:</span>
+              <input
+                type="time"
+                id="part-eff-${t.id}-${idx}"
+                value="${oraPartVal}"
+                class="bg-slate-800 border border-slate-600 text-white rounded px-2 py-0.5 font-mono text-xs"
+              />
+              <button
+                type="button"
+                onclick="salvaPartenzaEffettivaFermata('${t.id}', ${idx})"
+                class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-2.5 py-0.5 rounded text-[11px]">
+                Registra partenza
+              </button>
+            </div>` : "";
 
           return `
           <div class="bg-slate-900/90 border ${isChecked ? 'border-emerald-500/60' : 'border-slate-700'} rounded-lg px-3 py-2 space-y-2 transition">
@@ -3469,7 +3622,7 @@
                 <div>
                   <div class="font-bold ${isChecked ? 'text-emerald-300 line-through' : 'text-white'}">${escapeHTML(pt.stazione)}</div>
                   <div class="text-[10px] text-slate-400 font-mono">
-                    Arr. Eff: ${orari.arrEffettivo} • Part. Eff: ${orari.partEffettiva}
+                    ${orari.isOrigine ? `Part. Eff: ${orari.partEffettiva}` : (orari.isCapolinea ? `Arr. Eff: ${orari.arrEffettivo}` : `Arr. Eff: ${orari.arrEffettivo} • Part. Eff: ${orari.partEffettiva}`)}
                   </div>
                 </div>
               </label>
@@ -3478,21 +3631,8 @@
               </span>
             </div>
 
-            <div class="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-800 text-[11px]">
-              <span class="text-slate-400">Partenza effettiva:</span>
-              <input
-                type="time"
-                id="part-eff-${t.id}-${idx}"
-                value="${oraInputVal}"
-                class="bg-slate-800 border border-slate-600 text-white rounded px-2 py-0.5 font-mono text-xs"
-              />
-              <button
-                type="button"
-                onclick="salvaPartenzaEffettivaFermata('${t.id}', ${idx})"
-                class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-2.5 py-0.5 rounded text-[11px]">
-                Cambia ora
-              </button>
-            </div>
+            ${controlloArrivoHtml}
+            ${controlloPartenzaHtml}
           </div>`;
         }).join("");
 
@@ -3504,8 +3644,8 @@
                 ${badgeCategoriaHTML(t.categoria)}
                 <strong class="text-sm text-white">${escapeHTML(t.numero)}</strong>
               </div>
-              <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${ritMin > 0 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'}">
-                ${escapeHTML(dicituraStato)}${ritMin > 0 ? ` (+${ritMin} min)` : ''}
+              <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full ${totMin > 0 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40' : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'}">
+                ${escapeHTML(dicituraStato)}
               </span>
             </div>
             <div class="text-slate-200 font-semibold flex flex-wrap items-center">
@@ -3516,7 +3656,7 @@
           </div>
 
           <div class="space-y-1.5 pt-2 border-t border-slate-700">
-            <div class="text-[10px] font-black uppercase tracking-wider text-slate-400">Fermate effettuate e partenze:</div>
+            <div class="text-[10px] font-black uppercase tracking-wider text-slate-400">Fermate effettuate, tap arrivo e partenze:</div>
             ${checklistHtml}
           </div>
         </div>`;
@@ -3624,6 +3764,7 @@
         fermate: fermateTempTreno.map(f => ({ ...f, stazione: normalizzaSarone(f.stazione.trim()) })),
         fermateEffettuate: [],
         partenzeEffettive: {},
+        arriviEffettivi: {},
         stato: "In orario",
         motivoStato: ""
       });
@@ -3653,6 +3794,7 @@
         fermate: Array.isArray(orig.fermate) ? orig.fermate.map(f => ({ ...f })) : [],
         fermateEffettuate: [],
         partenzeEffettive: {},
+        arriviEffettivi: {},
         stato: "In orario",
         motivoStato: ""
       };
@@ -3897,8 +4039,8 @@
     async function impostaRitardoCustom(id) {
       const input = document.getElementById("ritardo-min-" + id);
       const minuti = parseInt(input.value, 10);
-      if (isNaN(minuti) || minuti <= 0) {
-        return alert("Inserisci un numero di minuti valido (es. 15)");
+      if (isNaN(minuti)) {
+        return alert("Inserisci un numero di minuti valido (es. 15 o -5)");
       }
       await cambiaStatoTreno(id, `Ritardo ${minuti} min`);
     }
@@ -4099,14 +4241,29 @@
         gpsErrore: gps.errore
       };
 
-      const boxAvvisoGps = document.getElementById("avviso-gps-tap");
-      if (gps.lat === null || gps.lng === null) {
-        boxAvvisoGps.innerHTML = `<div class="bg-amber-50 border border-amber-300 text-amber-900 p-3 rounded-xl text-xs flex justify-between items-center gap-2">
-          <span>Attenzione: posizione GPS non rilevata (${escapeHTML(gps.errore || "permesso negato")}).</span>
-          <button type="button" onclick="riprovaGPS()" class="bg-amber-700 text-white font-bold px-2.5 py-1 rounded-lg shrink-0">Riprova GPS</button>
+      const tapsPasseggeroOggi = db.taps.filter(t =>
+        t.passeggero.trim().toLowerCase() === passeggero.trim().toLowerCase() &&
+        t.data === nuovoTap.data &&
+        (
+          (nuovoTap.trenoId && String(t.trenoId) === String(nuovoTap.trenoId)) ||
+          t.treno === nuovoTap.treno
+        )
+      );
+      const numeroTap = (tapsPasseggeroOggi.length % 2) + 1;
+
+      db.taps.unshift(nuovoTap);
+      aggiornaInterfaccia();
+
+      const boxAvviso = document.getElementById("avviso-gps-tap");
+      if (gps.lat !== null && gps.lng !== null) {
+        boxAvviso.innerHTML = `<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 p-2.5 rounded-xl text-xs font-semibold">
+          Posizione GPS rilevata: ${gps.lat}, ${gps.lng} (±${gps.accuracy}m)
         </div>`;
       } else {
-        boxAvvisoGps.innerHTML = "";
+        boxAvviso.innerHTML = `<div class="bg-amber-50 border border-amber-300 text-amber-900 p-3 rounded-xl text-xs flex justify-between items-center gap-2">
+          <span>GPS non disponibile (${escapeHTML(gps.errore || "permesso negato")}). Attiva la posizione o riprova.</span>
+          <button type="button" onclick="riprovaGPS()" class="bg-amber-700 text-white font-bold px-2.5 py-1 rounded-lg shrink-0">Riprova GPS</button>
+        </div>`;
       }
 
       try {
@@ -4118,113 +4275,91 @@
             tap: nuovoTap
           })
         });
-        db.taps.unshift(nuovoTap);
-        aggiornaInterfaccia();
-
-        const posTesto = (gps.lat !== null && gps.lng !== null)
-          ? `${gps.lat}, ${gps.lng} (±${gps.accuracy}m)`
-          : `Non disponibile (${gps.errore || "permesso negato"})`;
-
-        document.getElementById("esito-tap-passeggero").innerHTML = `
-          <div class="bg-emerald-50 border-l-4 border-[#00685E] p-4 rounded-xl text-sm space-y-1">
-            <div class="font-black text-[#00685E]">TAP REGISTRATO CON SUCCESSO</div>
-            <div class="text-slate-700">Passeggero: <strong>${escapeHTML(passeggero)}</strong></div>
-            <div class="text-slate-700">Treno: <strong>${formattaTestoConFrecceHTML(nuovoTap.treno)}</strong></div>
-            <div class="text-slate-700">Orario: <strong>${nuovoTap.ora}</strong></div>
-            <div class="text-slate-700 text-xs">Posizione: <strong>${posTesto}</strong></div>
-          </div>`;
       } catch (e) {
-        alert("Errore di connessione durante la registrazione del Tap.");
+        alert("Errore durante la registrazione del Tap.");
       }
       mostraLoader(false);
+
+      document.getElementById("esito-tap-passeggero").innerHTML = `
+        <div class="bg-emerald-50 border border-emerald-300 text-emerald-900 p-4 rounded-xl text-sm space-y-1">
+          <div class="font-black">${numeroTap}° Tap registrato correttamente</div>
+          <div class="text-xs">Passeggero: <strong>${escapeHTML(passeggero)}</strong></div>
+          <div class="text-xs flex flex-wrap items-center">Treno: <strong class="ml-1 inline-flex items-center">${formattaTestoConFrecceHTML(nuovoTap.treno)}</strong></div>
+          <div class="text-xs">Orario: <strong>${nuovoTap.ora}</strong> • GPS: <strong>${gps.lat !== null ? `${gps.lat}, ${gps.lng}` : "Non disponibile"}</strong></div>
+        </div>`;
+    }
+
+    function getURLConvalidaTreno(t) {
+      const base = window.location.origin + window.location.pathname;
+      const label = `${t.categoria} ${t.numero} (${normalizzaSarone(t.partenza)} -> ${normalizzaSarone(t.arrivo)} • ${formattaData(t.dataViaggio)} ${t.oraP})`;
+      return `${base}?tapId=${encodeURIComponent(t.id)}&tap=${encodeURIComponent(label)}`;
     }
 
     function generaQRTreno() {
-      const trenoId = document.getElementById("admin-qr-treno").value;
+      const sel = document.getElementById("admin-qr-treno");
       const canvas = document.getElementById("qr-treno-canvas");
-      if (!trenoId) {
-        document.getElementById("admin-qr-url").innerText = "";
-        canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
-        return;
-      }
-      const trenoObj = db.treni.find(t => String(t.id) === String(trenoId));
-      const label = trenoObj
-        ? `${trenoObj.categoria} ${trenoObj.numero} (${normalizzaSarone(trenoObj.partenza)} -> ${normalizzaSarone(trenoObj.arrivo)} • ${formattaData(trenoObj.dataViaggio)} ${trenoObj.oraP})`
-        : `Treno ${trenoId}`;
+      const urlBox = document.getElementById("admin-qr-url");
+      if (!sel || !canvas || !sel.value) return;
 
-      const baseUrl = window.location.origin + window.location.pathname;
-      const tapUrl = `${baseUrl}?tapId=${encodeURIComponent(trenoId)}&tap=${encodeURIComponent(label)}`;
-      document.getElementById("admin-qr-url").innerText = tapUrl;
+      const t = db.treni.find(x => String(x.id) === String(sel.value));
+      if (!t) return;
+
+      const link = getURLConvalidaTreno(t);
       new QRious({
         element: canvas,
-        value: tapUrl,
-        size: 140
+        value: link,
+        size: 150
       });
+      urlBox.innerText = link;
     }
 
     function scaricaQRTrenoPNG() {
-      const trenoId = document.getElementById("admin-qr-treno").value;
-      if (!trenoId) return alert("Seleziona prima un treno.");
+      const sel = document.getElementById("admin-qr-treno");
       const canvas = document.getElementById("qr-treno-canvas");
-      const trenoObj = db.treni.find(t => String(t.id) === String(trenoId));
-      const nomeFile = trenoObj ? `QR_${trenoObj.categoria}_${trenoObj.numero}.png` : `QR_Treno_${trenoId}.png`;
+      if (!sel || !sel.value || !canvas) return;
+      const t = db.treni.find(x => String(x.id) === String(sel.value));
       const link = document.createElement("a");
-      link.download = nomeFile;
+      link.download = `QR_Treno_${t ? `${t.categoria}_${t.numero}` : sel.value}.png`;
       link.href = canvas.toDataURL("image/png");
       link.click();
     }
 
     function stampaCartelloQRTreno() {
-      const trenoId = document.getElementById("admin-qr-treno").value;
-      if (!trenoId) return alert("Seleziona prima un treno.");
+      const sel = document.getElementById("admin-qr-treno");
+      const canvas = document.getElementById("qr-treno-canvas");
+      if (!sel || !sel.value || !canvas) return;
+      const t = db.treni.find(x => String(x.id) === String(sel.value));
+      if (!t) return;
 
-      generaQRTreno();
-
-      const trenoObj = db.treni.find(t => String(t.id) === String(trenoId));
-      const label = trenoObj
-        ? `${trenoObj.categoria} ${trenoObj.numero} (${normalizzaSarone(trenoObj.partenza)} -> ${normalizzaSarone(trenoObj.arrivo)} • ${formattaData(trenoObj.dataViaggio)} ${trenoObj.oraP})`
-        : `Treno ${trenoId}`;
-      const baseUrl = window.location.origin + window.location.pathname;
-      const tapUrl = `${baseUrl}?tapId=${encodeURIComponent(trenoId)}&tap=${encodeURIComponent(label)}`;
-
-      const tempCanvas = document.createElement("canvas");
-      new QRious({
-        element: tempCanvas,
-        value: tapUrl,
-        size: 320
-      });
-
-      const logoEl = document.getElementById("stampa-qr-logo");
-      const logoSrc = db.logoBase64 || document.getElementById("navbar-logo")?.getAttribute("src") || "";
-      if (logoSrc) {
-        logoEl.src = logoSrc;
-        logoEl.classList.remove("hidden");
+      const logoStampa = document.getElementById("stampa-qr-logo");
+      if (db.logoBase64) {
+        logoStampa.src = db.logoBase64;
+        logoStampa.classList.remove("hidden");
       } else {
-        logoEl.classList.add("hidden");
+        logoStampa.classList.add("hidden");
       }
 
-      document.getElementById("stampa-qr-intestazione").innerText = trenoObj
-        ? `Treno ${trenoObj.categoria} ${trenoObj.numero}`
-        : `Treno ${trenoId}`;
-      document.getElementById("stampa-qr-dettagli").innerText = trenoObj
-        ? `${normalizzaSarone(trenoObj.partenza)} -> ${normalizzaSarone(trenoObj.arrivo)} • ${formattaData(trenoObj.dataViaggio)} (${trenoObj.oraP} - ${trenoObj.oraA})`
-        : "";
+      document.getElementById("stampa-qr-intestazione").innerText = `Treno ${t.categoria} ${t.numero}`;
+      document.getElementById("stampa-qr-dettagli").innerText = `${normalizzaSarone(t.partenza)} -> ${normalizzaSarone(t.arrivo)} • ${formattaData(t.dataViaggio)} • Partenza ${t.oraP}`;
+      document.getElementById("stampa-qr-img").src = canvas.toDataURL("image/png");
 
-      const imgQr = document.getElementById("stampa-qr-img");
-      imgQr.src = tempCanvas.toDataURL("image/png");
-
-      const areaStampa = document.getElementById("area-stampa-qr");
-      areaStampa.classList.remove("hidden");
-
+      const area = document.getElementById("area-stampa-qr");
+      area.classList.remove("hidden");
+      window.print();
       setTimeout(() => {
-        window.print();
-        areaStampa.classList.add("hidden");
-      }, 150);
+        area.classList.add("hidden");
+      }, 300);
+    }
+
+    async function svuotaTaps() {
+      if (!confirm("Azzerare tutti i Tap registrati?")) return;
+      db.taps = [];
+      await salvaDatabase();
     }
 
     function loginControllore() {
       const pwd = document.getElementById("controllore-password-input").value;
-      if (!pwd) return alert("Inserisci la password.");
+      if (!pwd) return alert("Inserisci la password operativa");
       adminPassword = pwd;
       document.getElementById("controllore-login-box").classList.add("hidden");
       document.getElementById("controllore-dashboard").classList.remove("hidden");
@@ -4235,15 +4370,13 @@
       html5QrCode = new Html5Qrcode("qr-reader");
       html5QrCode.start(
         { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 230, height: 230 } },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
         (decodedText) => {
-          let pnrEstratto = decodedText.trim().toUpperCase();
-          if (pnrEstratto.includes("PNR:")) {
-            const parte = pnrEstratto.split("PNR:")[1];
-            pnrEstratto = parte.split("|")[0].trim();
-          }
-          document.getElementById("controllore-pnr-input").value = pnrEstratto;
-          verificaBigliettoControllore(pnrEstratto);
+          const parti = decodedText.split("|");
+          const pnrPart = parti.find(p => p.startsWith("PNR:"));
+          const pnr = pnrPart ? pnrPart.replace("PNR:", "").trim() : decodedText.trim();
+          document.getElementById("controllore-pnr-input").value = pnr;
+          verificaBigliettoControllore(pnr);
           fermaScannerQR();
         },
         () => {}
@@ -4258,184 +4391,164 @@
       }).catch(() => { html5QrCode = null; });
     }
 
-    function registraStoricoControllo(pnr, esito) {
-      const ora = new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
-      storicoControlliTurno.unshift({ pnr, esito, ora });
-      if (storicoControlliTurno.length > 15) storicoControlliTurno.pop();
-      renderStoricoControlliTurno();
-    }
-
-    function renderStoricoControlliTurno() {
-      const box = document.getElementById("storico-controlli-turno");
-      const cont = document.getElementById("contatore-controlli-turno");
-      if (!box || !cont) return;
-      cont.innerText = String(storicoControlliTurno.length);
-      if (storicoControlliTurno.length === 0) {
-        box.innerHTML = `<p class="text-slate-400 italic">Nessun biglietto verificato in questa sessione.</p>`;
-        return;
-      }
-      box.innerHTML = storicoControlliTurno.map(item => `
-        <div class="flex justify-between items-center bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg">
-          <span><strong class="font-mono">${item.pnr}</strong> - ${escapeHTML(item.esito)}</span>
-          <span class="font-mono text-slate-400">${item.ora}</span>
+    function registraStoricoControllo(pnr, esitoBreve, valido) {
+      storicoControlliTurno.unshift({
+        pnr: pnr || "N/D",
+        esito: esitoBreve,
+        valido,
+        ora: new Date().toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })
+      });
+      storicoControlliTurno = storicoControlliTurno.slice(0, 15);
+      document.getElementById("contatore-controlli-turno").innerText = String(storicoControlliTurno.length);
+      document.getElementById("storico-controlli-turno").innerHTML = storicoControlliTurno.map(item => `
+        <div class="flex justify-between items-center bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
+          <div>
+            <span class="font-mono font-bold text-slate-800">${escapeHTML(item.pnr)}</span>
+            <span class="ml-2 ${item.valido ? 'text-[#00685E] font-bold' : 'text-red-700 font-bold'}">${escapeHTML(item.esito)}</span>
+          </div>
+          <span class="text-[10px] font-mono text-slate-400">${item.ora}</span>
         </div>
       `).join("");
     }
 
-    function verificaBigliettoControllore(codice) {
-      const pnr = (codice || "").trim().toUpperCase();
+    async function verificaBigliettoControllore(pnrInput) {
+      const pnr = (pnrInput || "").trim().toUpperCase();
       const box = document.getElementById("risultato-controllore");
       if (!pnr) return;
 
       const b = db.biglietti.find(x => x.pnr === pnr);
       if (!b) {
-        registraStoricoControllo(pnr, "Non valido");
-        box.innerHTML = `<div class="bg-red-600 text-white p-5 rounded-2xl font-black text-center">
-          BIGLIETTO NON VALIDO - PNR ${pnr} INESISTENTE
-        </div>`;
+        box.innerHTML = `<div class="bg-red-50 border border-red-300 text-red-800 p-4 rounded-xl text-sm font-bold">Biglietto ${pnr} NON trovato nel sistema.</div>`;
+        registraStoricoControllo(pnr, "Non trovato", false);
         return;
       }
 
-      registraStoricoControllo(pnr, `${b.passeggero} (${b.pagato ? "Pagato" : "Da verificare"})`);
+      if (!b.pagato) {
+        box.innerHTML = `
+          <div class="bg-amber-50 border border-amber-300 text-amber-950 p-4 rounded-xl text-sm space-y-2">
+            <div class="font-black">ATTENZIONE: BIGLIETTO NON ANCORA PAGATO</div>
+            <div class="text-xs">PNR: <strong>${b.pnr}</strong> • Passeggero: <strong>${escapeHTML(b.passeggero)}</strong></div>
+            <div class="text-xs flex flex-wrap items-center">Tratta: <strong class="ml-1 inline-flex items-center">${escapeHTML(normalizzaSarone(b.partenza))} ${frecciaHTML("w-3 h-3 text-amber-900")} ${escapeHTML(normalizzaSarone(b.arrivo))}</strong> (${formattaData(b.dataViaggio)} ${b.oraP})</div>
+            <div class="text-xs">Importo da incassare: <strong>€ ${b.prezzo}</strong> (${b.metodoPagamento === "bordo" ? "Pagamento a bordo" : "In attesa approvazione"})</div>
+            <button onclick="confermaPagamentoEObliteraControllore('${b.pnr}')" class="mt-2 bg-[#00685E] text-white text-xs font-bold px-4 py-2 rounded-lg">
+              Incassa Pagamento e Convalida
+            </button>
+          </div>`;
+        registraStoricoControllo(b.pnr, "Non pagato", false);
+        return;
+      }
 
-      const statoPagamentoBadge = b.pagato
-        ? `<span class="bg-emerald-600 text-white px-2.5 py-1 rounded-full text-xs font-black">PAGATO E CONVALIDATO</span>`
-        : (b.metodoPagamento === "bordo"
-            ? `<span class="bg-amber-500 text-white px-2.5 py-1 rounded-full text-xs font-black">DA INCASSARE A BORDO (€ ${b.prezzo})</span>`
-            : `<span class="bg-red-600 text-white px-2.5 py-1 rounded-full text-xs font-black">PAGAMENTO NON ANCORA APPROVATO</span>`);
+      if (b.obliterato) {
+        box.innerHTML = `
+          <div class="bg-red-50 border border-red-300 text-red-800 p-4 rounded-xl text-sm space-y-1">
+            <div class="font-black">BIGLIETTO GIÀ CONVALIDATO / UTILIZZATO</div>
+            <div class="text-xs">PNR: <strong>${b.pnr}</strong> • Passeggero: <strong>${escapeHTML(b.passeggero)}</strong></div>
+            <div class="text-xs">Convalidato il: <strong>${b.obliteratoIl || "in precedenza"}</strong></div>
+          </div>`;
+        registraStoricoControllo(b.pnr, "Già convalidato", false);
+        return;
+      }
 
-      const hasCambio = Array.isArray(b.tratte) && b.tratte.length > 1;
-      const dettaglioTratteHtml = hasCambio
-        ? `<div class="bg-white/80 rounded-xl p-2.5 text-xs space-y-1 mt-2 border border-slate-200">
-            ${b.tratte.map((tr, i) => `
-              <div class="flex flex-wrap items-center">
-                <strong>${i + 1}° Treno (${escapeHTML(tr.treno)}):</strong>
-                <span class="ml-1">${escapeHTML(normalizzaSarone(tr.partenza))} (${normalizzaOraDisplay(tr.oraP)})</span>
-                ${frecciaHTML("w-3 h-3 text-ti-red")}
-                <span>${escapeHTML(normalizzaSarone(tr.arrivo))} (${normalizzaOraDisplay(tr.oraA)})</span>
-              </div>
-            `).join("")}
-            ${b.stazioneCambio ? `<div class="text-amber-800 font-bold">Cambio a ${escapeHTML(normalizzaSarone(b.stazioneCambio))} (${formattaMinutiAttesa(b.attesaCambioMin)})</div>` : ""}
-          </div>`
-        : "";
-
-      box.innerHTML = `<div class="border-2 ${b.pagato ? 'border-emerald-600 bg-emerald-50/60' : 'border-amber-500 bg-amber-50/60'} p-5 rounded-2xl space-y-2 text-sm">
-        <div class="flex justify-between items-center gap-2">
-          <strong class="font-mono text-base">PNR: ${b.pnr}</strong>
-          ${statoPagamentoBadge}
-        </div>
-        <div>Passeggero: <strong>${escapeHTML(b.passeggero)}</strong></div>
-        <div class="flex flex-wrap items-center">
-          <span>Treno: <strong>${escapeHTML(b.treno)}</strong> •</span>
-          <span class="ml-1">${escapeHTML(normalizzaSarone(b.partenza))}</span>
-          ${frecciaHTML("w-3.5 h-3.5 text-ti-red")}
-          <span>${escapeHTML(normalizzaSarone(b.arrivo))}</span>
-        </div>
-        ${dettaglioTratteHtml}
-        <div>Data: <strong>${formattaData(b.dataViaggio)}</strong> • Ore <strong>${normalizzaOraDisplay(b.oraP)} - ${normalizzaOraDisplay(b.oraA)}</strong> • Importo: <strong>€ ${b.prezzo}</strong></div>
-        ${
-          !b.pagato
-            ? `<button onclick="segnoPagatoControllore('${b.pnr}')" class="mt-2 w-full bg-[#00685E] hover:opacity-95 text-white font-bold py-2.5 rounded-xl text-xs uppercase">
-                Conferma Pagamento Ricevuto e Abilita PDF
-               </button>`
-            : ""
-        }
-      </div>`;
+      b.obliterato = true;
+      b.obliteratoIl = new Date().toLocaleString("it-IT");
+      box.innerHTML = `
+        <div class="bg-emerald-50 border border-emerald-300 text-emerald-950 p-4 rounded-xl text-sm space-y-1">
+          <div class="font-black text-[#00685E]">BIGLIETTO REGOLARE - CONVALIDATO A BORDO</div>
+          <div class="text-xs">PNR: <strong>${b.pnr}</strong> • Passeggero: <strong>${escapeHTML(b.passeggero)}</strong></div>
+          <div class="text-xs flex flex-wrap items-center">Treno <strong>${escapeHTML(b.treno)}</strong> • <span class="ml-1 inline-flex items-center">${escapeHTML(normalizzaSarone(b.partenza))} ${frecciaHTML("w-3 h-3 text-[#00685E]")} ${escapeHTML(normalizzaSarone(b.arrivo))}</span></div>
+          <div class="text-xs">Data: <strong>${formattaData(b.dataViaggio)}</strong> (${b.oraP} - ${b.oraA}) • Importo: <strong>€ ${b.prezzo}</strong></div>
+        </div>`;
+      registraStoricoControllo(b.pnr, "Regolare", true);
+      await salvaDatabase();
     }
 
-    async function segnoPagatoControllore(pnr) {
+    async function confermaPagamentoEObliteraControllore(pnr) {
       const b = db.biglietti.find(x => x.pnr === pnr);
       if (!b) return;
       b.pagato = true;
+      b.obliterato = true;
+      b.obliteratoIl = new Date().toLocaleString("it-IT");
       await salvaDatabase();
       verificaBigliettoControllore(pnr);
     }
 
     function verificaPNR() {
-      const pnr = document.getElementById("input-verifica-pnr").value.trim().toUpperCase();
+      const codice = document.getElementById("input-verifica-pnr").value.trim().toUpperCase();
       const box = document.getElementById("risultato-verifica-pnr");
-      const b = db.biglietti.find(x => x.pnr === pnr);
+      if (!codice) return;
 
-      if (!b) {
-        box.innerHTML = `<div class="bg-red-50 border-l-4 border-ti-red p-4 rounded-xl text-sm text-red-900 font-semibold">
-          Nessun biglietto trovato con PNR <strong>${pnr}</strong>.
-        </div>`;
-        return;
+      const b = db.biglietti.find(t => t.pnr === codice);
+      if (b) {
+        const statoBadge = b.obliterato
+          ? `<span class="bg-slate-600 text-white text-xs px-2.5 py-1 rounded-full font-bold">CONVALIDATO</span>`
+          : (b.pagato
+              ? `<span class="bg-[#00685E] text-white text-xs px-2.5 py-1 rounded-full font-bold">REGOLARE E PAGATO</span>`
+              : `<span class="bg-amber-500 text-white text-xs px-2.5 py-1 rounded-full font-bold">${b.metodoPagamento === "bordo" ? "DA PAGARE A BORDO" : "IN ATTESA APPROVAZIONE"}</span>`);
+
+        box.innerHTML = `
+          <div class="border-2 border-[#00685E] bg-emerald-50/40 p-5 rounded-2xl space-y-2">
+            <div class="flex justify-between items-center">
+              <span class="font-mono font-black text-lg text-slate-800">PNR: ${b.pnr}</span>
+              ${statoBadge}
+            </div>
+            <p class="text-sm">Passeggero: <strong>${escapeHTML(b.passeggero)}</strong></p>
+            <p class="text-sm flex flex-wrap items-center">Tratta: <strong class="ml-1 inline-flex items-center">${escapeHTML(normalizzaSarone(b.partenza))} ${frecciaHTML("w-3.5 h-3.5 text-[#00685E]")} ${escapeHTML(normalizzaSarone(b.arrivo))}</strong> (${escapeHTML(b.treno)})</p>
+            <p class="text-sm">Data e Orario: <strong>${formattaData(b.dataViaggio)}</strong> • <strong>${b.oraP} - ${b.oraA}</strong></p>
+            <p class="text-xs text-slate-500">Emesso il ${b.emessoIl} • Importo: € ${b.prezzo}</p>
+          </div>`;
+      } else {
+        box.innerHTML = `<div class="bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl text-sm font-semibold">Nessun biglietto trovato con codice PNR <strong>${codice}</strong>.</div>`;
       }
-
-      const statoPag = b.pagato
-        ? `<span class="text-[#00685E] font-bold">Pagato / Approvato</span>`
-        : (b.metodoPagamento === "bordo"
-            ? `<span class="text-amber-700 font-bold">Pagamento a bordo</span>`
-            : `<span class="text-slate-600 font-bold">In attesa di approvazione pagamento</span>`);
-
-      const hasCambio = Array.isArray(b.tratte) && b.tratte.length > 1;
-      const dettaglioTratteHtml = hasCambio
-        ? `<div class="bg-white border border-slate-200 rounded-xl p-2.5 text-xs space-y-1 mt-2">
-            ${b.tratte.map((tr, i) => `
-              <div class="flex flex-wrap items-center">
-                <strong>${i + 1}° Treno (${escapeHTML(tr.treno)}):</strong>
-                <span class="ml-1">${escapeHTML(normalizzaSarone(tr.partenza))} (${normalizzaOraDisplay(tr.oraP)})</span>
-                ${frecciaHTML("w-3 h-3 text-ti-red")}
-                <span>${escapeHTML(normalizzaSarone(tr.arrivo))} (${normalizzaOraDisplay(tr.oraA)})</span>
-              </div>
-            `).join("")}
-            ${b.stazioneCambio ? `<div class="text-amber-800 font-bold">Cambio a ${escapeHTML(normalizzaSarone(b.stazioneCambio))} (${formattaMinutiAttesa(b.attesaCambioMin)})</div>` : ""}
-          </div>`
-        : "";
-
-      box.innerHTML = `<div class="bg-slate-50 border border-slate-200 p-5 rounded-2xl space-y-2 text-sm">
-        <div class="flex justify-between items-center">
-          <span class="font-mono font-black text-base">PNR: ${b.pnr}</span>
-          ${statoPag}
-        </div>
-        <div>Passeggero: <strong>${escapeHTML(b.passeggero)}</strong></div>
-        <div class="flex flex-wrap items-center">
-          <span>Treno: <strong>${escapeHTML(b.treno)}</strong> (${escapeHTML(normalizzaSarone(b.partenza))}</span>
-          ${frecciaHTML("w-3 h-3 text-ti-red")}
-          <span>${escapeHTML(normalizzaSarone(b.arrivo))})</span>
-        </div>
-        ${dettaglioTratteHtml}
-        <div>Data: <strong>${formattaData(b.dataViaggio)}</strong> • Ore <strong>${normalizzaOraDisplay(b.oraP)} - ${normalizzaOraDisplay(b.oraA)}</strong> • Importo: <strong>€ ${b.prezzo}</strong></div>
-      </div>`;
     }
 
     function aggiornaInterfaccia() {
       const selP = document.getElementById("ricerca-partenza");
       const selA = document.getElementById("ricerca-arrivo");
-      const valP = selP.value;
-      const valA = selA.value;
+      const adminP = document.getElementById("treno-partenza");
+      const adminA = document.getElementById("treno-arrivo");
+      const fermataSel = document.getElementById("fermata-stazione");
 
-      const opzioniStazioni = `<option value="">-- Qualsiasi stazione --</option>` +
-        db.stazioni.map(s => `<option value="${normalizzaSarone(s)}">${normalizzaSarone(s)}</option>`).join("");
+      const prevRicP = selP.value;
+      const prevRicA = selA.value;
+      const prevAdmP = adminP.value;
+      const prevAdmA = adminA.value;
+      const prevFerm = fermataSel ? fermataSel.value : "";
 
-      selP.innerHTML = opzioniStazioni;
-      selA.innerHTML = opzioniStazioni;
-      selP.value = normalizzaSarone(valP);
-      selA.value = normalizzaSarone(valA);
+      const optsRicerca = `<option value="">Tutte le stazioni</option>` + db.stazioni.map(s => `<option value="${normalizzaSarone(s)}">${normalizzaSarone(s)}</option>`).join("");
+      const optsAdmin = `<option value="">-- Seleziona stazione --</option>` + db.stazioni.map(s => `<option value="${normalizzaSarone(s)}">${normalizzaSarone(s)}</option>`).join("");
 
-      const optsObbligatorie = `<option value="">-- Seleziona stazione --</option>` +
-        db.stazioni.map(s => `<option value="${normalizzaSarone(s)}">${normalizzaSarone(s)}</option>`).join("");
-      document.getElementById("treno-partenza").innerHTML = optsObbligatorie;
-      document.getElementById("treno-arrivo").innerHTML = optsObbligatorie;
-      document.getElementById("fermata-stazione").innerHTML = optsObbligatorie;
+      selP.innerHTML = optsRicerca;
+      selA.innerHTML = optsRicerca;
+      adminP.innerHTML = optsAdmin;
+      adminA.innerHTML = optsAdmin;
+      if (fermataSel) fermataSel.innerHTML = optsAdmin;
 
-      const selQrTreno = document.getElementById("admin-qr-treno");
-      const prevQrTreno = selQrTreno.value;
-      const treniPerQr = db.treni.filter(t => !trenoArrivatoPassato(t));
-      selQrTreno.innerHTML = `<option value="">-- Seleziona un treno --</option>` +
-        treniPerQr.map(t => `<option value="${t.id}">${t.categoria} ${t.numero} • ${normalizzaSarone(t.partenza)} -> ${normalizzaSarone(t.arrivo)} (${formattaData(t.dataViaggio)} ${t.oraP})</option>`).join("");
-      if (prevQrTreno && treniPerQr.some(t => String(t.id) === String(prevQrTreno))) {
-        selQrTreno.value = prevQrTreno;
+      if (prevRicP && db.stazioni.some(s => stessaStazione(s, prevRicP))) selP.value = normalizzaSarone(prevRicP);
+      if (prevRicA && db.stazioni.some(s => stessaStazione(s, prevRicA))) selA.value = normalizzaSarone(prevRicA);
+      if (prevAdmP && db.stazioni.some(s => stessaStazione(s, prevAdmP))) adminP.value = normalizzaSarone(prevAdmP);
+      if (prevAdmA && db.stazioni.some(s => stessaStazione(s, prevAdmA))) adminA.value = normalizzaSarone(prevAdmA);
+      if (fermataSel && prevFerm && db.stazioni.some(s => stessaStazione(s, prevFerm))) fermataSel.value = normalizzaSarone(prevFerm);
+
+      renderSelettoreRapidoFermate();
+
+      const qrSel = document.getElementById("admin-qr-treno");
+      if (qrSel) {
+        const prevQr = qrSel.value;
+        qrSel.innerHTML = db.treni.map(t =>
+          `<option value="${t.id}">${t.categoria} ${t.numero} • ${normalizzaSarone(t.partenza)} -> ${normalizzaSarone(t.arrivo)} (${formattaData(t.dataViaggio)} ${t.oraP})</option>`
+        ).join("");
+        if (prevQr && db.treni.some(t => String(t.id) === String(prevQr))) {
+          qrSel.value = prevQr;
+        }
+        if (qrSel.value) generaQRTreno();
       }
-      generaQRTreno();
 
       document.getElementById("admin-lista-stazioni").innerHTML = db.stazioni.map(s => `
         <span class="bg-slate-100 border border-slate-300 px-3 py-1 rounded-full text-xs font-semibold flex items-center gap-2">
-          ${escapeHTML(normalizzaSarone(s))}
-          <button onclick="eliminaStazione('${escapeHTML(normalizzaSarone(s))}')" class="text-ti-red font-black">X</button>
+          ${normalizzaSarone(s)}
+          <button onclick="eliminaStazione('${normalizzaSarone(s).replace(/'/g, "\\'")}')" class="text-ti-red font-bold">X</button>
         </span>
-      `).join("");
+      `).join("") || `<span class="text-xs text-slate-400">Nessuna stazione inserita.</span>`;
 
       const badgeAvvisi = document.getElementById("badge-avvisi");
       if (db.avvisi.length > 0) {
@@ -4445,315 +4558,280 @@
         badgeAvvisi.classList.add("hidden");
       }
 
-      // Box Notizie Infomobilità nella pagina Cerca Viaggio: solo titoli con rimando a Infomobilità
-      const bannerBox = document.getElementById("banner-urgente");
+      const banner = document.getElementById("banner-urgente");
       if (db.avvisi.length > 0) {
-        bannerBox.innerHTML = `
+        banner.innerHTML = `
           <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs space-y-2.5">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+            <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
               <span class="text-xs font-black uppercase tracking-wider text-slate-800">Notizie Infomobilità</span>
               <button type="button" onclick="naviga('infomobilita')" class="text-xs font-bold text-ti-red hover:underline">
                 Vai a Infomobilità
               </button>
             </div>
             <div class="divide-y divide-slate-100">
-              ${db.avvisi.map(a => `
-                <button type="button" onclick="naviga('infomobilita')" class="w-full py-2 text-left flex items-center justify-between gap-2 hover:bg-slate-50 px-1.5 rounded-lg transition">
-                  <span class="text-xs sm:text-sm font-bold text-slate-800 truncate">${escapeHTML(normalizzaSarone(a.titolo))}</span>
+              ${db.avvisi.slice(0, 4).map(a => {
+                const dotClass = a.livello === "Urgente"
+                  ? "bg-ti-red"
+                  : (a.livello === "Allerta" ? "bg-amber-500" : "bg-sky-700");
+                return `
+                <button type="button" onclick="naviga('infomobilita')" class="w-full text-left py-2 flex items-center justify-between gap-3 hover:bg-slate-50 px-2 rounded-lg transition">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-2 h-2 rounded-full ${dotClass} shrink-0"></span>
+                    <span class="text-xs sm:text-sm font-bold text-slate-800 truncate">${escapeHTML(normalizzaSarone(a.titolo))}</span>
+                  </div>
                   <span class="text-[11px] font-bold text-ti-red shrink-0">Leggi</span>
-                </button>
-              `).join("")}
+                </button>`;
+              }).join("")}
             </div>
           </div>`;
       } else {
-        bannerBox.innerHTML = "";
+        banner.innerHTML = "";
       }
 
-      const stileAvviso = {
-        "Urgente": "bg-red-50 border-ti-red text-red-950",
-        "Allerta": "bg-amber-50 border-amber-500 text-amber-950",
-        "Info": "bg-sky-50 border-sky-600 text-sky-950"
-      };
-      const badgeAvviso = {
-        "Urgente": "bg-ti-red text-white",
-        "Allerta": "bg-amber-500 text-white",
-        "Info": "bg-sky-700 text-white"
-      };
-
-      document.getElementById("lista-infomobilita").innerHTML = db.avvisi.map(a => `
-        <div class="border-l-4 p-4 sm:p-5 rounded-r-2xl shadow-xs ${stileAvviso[a.livello] || stileAvviso.Info}">
-          <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
-            <span class="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full ${badgeAvviso[a.livello] || badgeAvviso.Info}">${a.livello}</span>
-            <span class="text-xs opacity-75 font-mono">${a.dataOra || ""}</span>
-          </div>
-          <h3 class="font-black text-base sm:text-lg mb-1">${escapeHTML(normalizzaSarone(a.titolo))}</h3>
-          <p class="text-sm leading-relaxed whitespace-pre-line">${formattaTestoConFrecceHTML(a.testo)}</p>
-        </div>
-      `).join("") || `<p class="text-sm text-slate-400 py-6 text-center">Nessun comunicato di infomobilità al momento.</p>`;
+      document.getElementById("lista-infomobilita").innerHTML = db.avvisi.map(a => {
+        const stile = a.livello === "Urgente"
+          ? "bg-red-50 border-red-500 text-red-950"
+          : (a.livello === "Allerta" ? "bg-amber-50 border-amber-500 text-amber-950" : "bg-sky-50 border-sky-600 text-sky-950");
+        const badge = a.livello === "Urgente"
+          ? "bg-ti-red text-white"
+          : (a.livello === "Allerta" ? "bg-amber-500 text-white" : "bg-sky-700 text-white");
+        return `
+          <div class="border-l-4 ${stile} p-4 rounded-r-xl">
+            <div class="flex flex-wrap justify-between items-center gap-2 mb-1">
+              <div class="flex items-center gap-2">
+                <span class="${badge} text-[10px] font-black uppercase px-2 py-0.5 rounded">${a.livello}</span>
+                <h3 class="font-bold text-base">${escapeHTML(normalizzaSarone(a.titolo))}</h3>
+              </div>
+              <span class="text-[11px] opacity-75">${a.dataOra || ""}</span>
+            </div>
+            <p class="text-sm whitespace-pre-line">${escapeHTML(normalizzaSarone(a.testo))}</p>
+          </div>`;
+      }).join("") || `<p class="text-sm text-slate-400">Nessun comunicato di infomobilità al momento.</p>`;
 
       document.getElementById("admin-lista-avvisi").innerHTML = db.avvisi.map(a => `
-        <div class="flex justify-between items-center bg-slate-50 border p-3 rounded-xl">
-          <div><span class="font-bold">[${a.livello}]</span> ${escapeHTML(normalizzaSarone(a.titolo))}</div>
-          <button onclick="eliminaAvviso(${a.id})" class="text-ti-red font-bold text-xs">Elimina</button>
+        <div class="flex justify-between items-center bg-slate-50 p-3 rounded-xl border">
+          <div><strong>[${a.livello}] ${escapeHTML(normalizzaSarone(a.titolo))}</strong> - <span class="text-slate-600">${escapeHTML(normalizzaSarone(a.testo))}</span></div>
+          <button onclick="eliminaAvviso(${a.id})" class="text-ti-red font-bold text-xs ml-3">Elimina</button>
         </div>
-      `).join("");
+      `).join("") || `<p class="text-xs text-slate-400">Nessun avviso pubblicato.</p>`;
 
-      const filtroTesto = (document.getElementById("admin-filtro-treni")?.value || "").trim().toLowerCase();
-      const treniAdminFiltrati = db.treni.filter(t => {
-        if (!filtroTesto) return true;
-        return (
-          `${t.categoria} ${t.numero}`.toLowerCase().includes(filtroTesto) ||
-          normalizzaSarone(t.partenza).toLowerCase().includes(filtroTesto) ||
-          normalizzaSarone(t.arrivo).toLowerCase().includes(filtroTesto)
-        );
+      // Riepilogo rapido biglietti e tap in Sala Operativa
+      const daApprovare = db.biglietti.filter(b => !b.pagato);
+      const coppieTap = new Map();
+      [...db.taps].reverse().forEach(tp => {
+        const key = `${(tp.passeggero || "").trim().toLowerCase()}||${tp.data || ""}||${tp.trenoId || tp.treno || ""}`;
+        if (!coppieTap.has(key)) {
+          coppieTap.set(key, { passeggero: tp.passeggero, treno: tp.treno, data: tp.data, tap1: tp, tap2: null });
+        } else {
+          const entry = coppieTap.get(key);
+          if (!entry.tap2) {
+            entry.tap2 = tp;
+          } else {
+            coppieTap.set(`${key}#${Date.now()}_${Math.random()}`, { passeggero: tp.passeggero, treno: tp.treno, data: tp.data, tap1: tp, tap2: null });
+          }
+        }
       });
+      const soloPrimoTap = [...coppieTap.values()].filter(x => x.tap1 && !x.tap2);
+      const entrambiTap = [...coppieTap.values()].filter(x => x.tap1 && x.tap2);
 
-      document.getElementById("admin-lista-treni").innerHTML = treniAdminFiltrati.map(t => {
-        const ritCorrente = estraiMinutiRitardo(t);
-        const dicituraStato = getDicituraStatoSemplice(t);
-        const numFermate = Array.isArray(t.fermate) ? t.fermate.length : 0;
-        const cap = getStatoCapienzaTreno(t);
-        const capLabel = cap.illimitati
-          ? `Occupati: ${cap.occupati} (Illimitati)`
-          : `Posti: ${cap.occupati}/${cap.max} (Residui: ${cap.residui})`;
-
-        return `
-        <div class="bg-slate-50 border border-slate-200 p-3.5 sm:p-4 rounded-2xl space-y-3 text-xs">
-          <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
-            <div>
-              ${badgeCategoriaHTML(t.categoria)}
-              <strong class="ml-1 text-sm">${escapeHTML(t.numero)}</strong> • ${formattaData(t.dataViaggio)} •
-              <strong class="inline-flex items-center">${escapeHTML(normalizzaSarone(t.partenza))} ${frecciaHTML("w-3 h-3 text-ti-red")} ${escapeHTML(normalizzaSarone(t.arrivo))}</strong>
-              (${normalizzaOraDisplay(t.oraP)} - ${normalizzaOraDisplay(t.oraA)}) • <strong>€ ${Number(t.prezzo).toFixed(2)}</strong>
-              <span class="ml-1 text-[11px] text-slate-500">(${numFermate} fermate)</span>
-              <span class="ml-1 text-[11px] font-bold ${cap.esaurito ? 'text-red-700' : 'text-[#00685E]'}">[${capLabel}]</span>
-            </div>
-            <div class="flex items-center gap-1.5 flex-wrap">
-              <button type="button" onclick="apriModificaTreno(${t.id})" class="bg-slate-800 hover:bg-black text-white px-3 py-1.5 rounded-lg font-bold">Modifica</button>
-              <button type="button" onclick="duplicaTreno(${t.id})" class="bg-sky-700 hover:bg-sky-800 text-white px-3 py-1.5 rounded-lg font-bold">Duplica</button>
-              <button type="button" onclick="eliminaTreno(${t.id})" class="bg-red-100 hover:bg-red-200 text-ti-red px-3 py-1.5 rounded-lg font-bold">Elimina</button>
-            </div>
+      document.getElementById("admin-count-da-approvare").innerText = String(daApprovare.length);
+      document.getElementById("admin-box-da-approvare").innerHTML = daApprovare.map(b => `
+        <div class="flex justify-between items-center bg-amber-50/70 border border-amber-200 rounded-lg px-2.5 py-1.5 gap-2">
+          <div class="truncate">
+            <span class="font-mono font-bold text-slate-900">${escapeHTML(b.pnr)}</span>
+            <span class="font-semibold text-slate-800 ml-1">${escapeHTML(b.passeggero)}</span>
+            <span class="text-slate-500 ml-1">• € ${b.prezzo}</span>
           </div>
+          <button onclick="approvaPagamentoBiglietto('${b.pnr}')" class="bg-[#00685E] text-white font-bold px-2 py-0.5 rounded shrink-0">OK</button>
+        </div>
+      `).join("") || `<p class="text-slate-400 italic">Nessun biglietto in attesa.</p>`;
 
-          <div class="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="text-[11px] font-bold text-slate-500 mr-1">Circolazione:</span>
-              <button onclick="cambiaStatoTreno(${t.id}, 'In orario')" class="px-2.5 py-1 rounded-lg font-bold ${t.stato === 'In orario' ? 'bg-[#00685E] text-white' : 'bg-slate-100'}">In orario</button>
-              <button onclick="cambiaStatoTreno(${t.id}, 'Ritardo 5 min')" class="px-2.5 py-1 rounded-lg font-bold ${t.stato === 'Ritardo 5 min' ? 'bg-amber-500 text-white' : 'bg-slate-100'}">+5m</button>
-              <button onclick="cambiaStatoTreno(${t.id}, 'Ritardo 15 min')" class="px-2.5 py-1 rounded-lg font-bold ${t.stato === 'Ritardo 15 min' ? 'bg-amber-500 text-white' : 'bg-slate-100'}">+15m</button>
-              <button onclick="cambiaStatoTreno(${t.id}, 'Ritardo 30 min')" class="px-2.5 py-1 rounded-lg font-bold ${t.stato === 'Ritardo 30 min' ? 'bg-amber-500 text-white' : 'bg-slate-100'}">+30m</button>
+      document.getElementById("admin-count-solo-primo-tap").innerText = String(soloPrimoTap.length);
+      document.getElementById("admin-box-solo-primo-tap").innerHTML = soloPrimoTap.map(x => `
+        <div class="bg-red-50/70 border border-red-200 rounded-lg px-2.5 py-1.5">
+          <div class="font-bold text-slate-900">${escapeHTML(x.passeggero)} <span class="text-[10px] font-mono text-red-700">(${x.tap1.ora})</span></div>
+          <div class="text-[11px] text-slate-600 truncate">${escapeHTML(normalizzaSarone(x.treno))}</div>
+        </div>
+      `).join("") || `<p class="text-slate-400 italic">Nessuno in attesa del 2° Tap.</p>`;
 
-              <div class="inline-flex items-center gap-1 ml-1">
-                <input type="number" min="1" max="999" id="ritardo-min-${t.id}" value="${ritCorrente > 0 ? ritCorrente : ''}" placeholder="Min" class="w-16 border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold bg-slate-50" />
-                <button type="button" onclick="impostaRitardoCustom(${t.id})" class="bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 rounded-lg font-bold">Ritardo</button>
-              </div>
-
-              <button onclick="cambiaStatoTreno(${t.id}, 'Cancellato')" class="px-2.5 py-1 rounded-lg font-bold ${t.stato === 'Cancellato' ? 'bg-ti-red text-white' : 'bg-slate-100'}">Cancellato</button>
-            </div>
-
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="font-bold text-slate-700">Stato: ${escapeHTML(dicituraStato)}${ritCorrente > 0 ? ` (+${ritCorrente} min)` : ''}</span>
-              <input type="text" id="motivo-stato-${t.id}" value="${escapeHTML(normalizzaSarone(t.motivoStato || ''))}" placeholder="Motivo (opz.)..." class="border border-slate-300 rounded-lg px-2 py-1 text-xs bg-slate-50 w-40" />
-              <button type="button" onclick="salvaMotivoTreno(${t.id})" class="bg-slate-700 hover:bg-slate-800 text-white px-2.5 py-1 rounded-lg font-bold">Salva motivo</button>
-            </div>
-          </div>
-        </div>`;
-      }).join("") || `<p class="text-slate-400">Nessun treno programmato.</p>`;
-
-      renderSezioneCircolazioneAdmin();
-      renderSelettoreRapidoFermate();
-
-      const daApprovareList = db.biglietti.filter(b => !b.pagato && b.metodoPagamento !== "bordo");
-      const countDaApprovareEl = document.getElementById("admin-count-da-approvare");
-      const boxDaApprovareEl = document.getElementById("admin-box-da-approvare");
-      if (countDaApprovareEl && boxDaApprovareEl) {
-        countDaApprovareEl.innerText = String(daApprovareList.length);
-        boxDaApprovareEl.innerHTML = daApprovareList.length > 0
-          ? daApprovareList.map(b => `
-              <div class="flex justify-between items-center bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 gap-2">
-                <div class="truncate">
-                  <strong class="font-mono">${b.pnr}</strong> • <strong>${escapeHTML(b.passeggero)}</strong>
-                  <span class="text-slate-600">(${escapeHTML(b.treno)} • € ${b.prezzo})</span>
-                </div>
-                <button onclick="approvaPagamentoBiglietto('${b.pnr}')" class="bg-[#00685E] text-white font-bold px-2 py-0.5 rounded shrink-0">Approva</button>
-              </div>
-            `).join("")
-          : `<p class="text-slate-400 italic">Nessun biglietto in attesa di approvazione.</p>`;
-      }
+      document.getElementById("admin-count-entrambi-tap").innerText = String(entrambiTap.length);
+      document.getElementById("admin-box-entrambi-tap").innerHTML = entrambiTap.map(x => `
+        <div class="bg-emerald-50/70 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+          <div class="font-bold text-slate-900">${escapeHTML(x.passeggero)} <span class="text-[10px] font-mono text-[#00685E]">(${x.tap1.ora} -> ${x.tap2.ora})</span></div>
+          <div class="text-[11px] text-slate-600 truncate">${escapeHTML(normalizzaSarone(x.treno))}</div>
+        </div>
+      `).join("") || `<p class="text-slate-400 italic">Nessun viaggio con doppio Tap.</p>`;
 
       document.getElementById("admin-lista-biglietti").innerHTML = db.biglietti.map(b => {
-        const isBordo = b.metodoPagamento === "bordo";
-        const metodoLabel = isBordo ? "Paga a bordo" : "Paga ora";
-        const statoBadge = b.pagato
-          ? `<span class="bg-emerald-100 text-[#00685E] px-2 py-0.5 rounded font-bold">PAGATO</span>`
-          : (isBordo
-              ? `<span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-bold">DA PAGARE A BORDO</span>`
-              : `<span class="bg-slate-200 text-slate-700 px-2 py-0.5 rounded font-bold">IN ATTESA</span>`);
-
         const hasCambio = Array.isArray(b.tratte) && b.tratte.length > 1;
-        const cambioInfo = hasCambio
-          ? ` • <span class="text-amber-800 font-bold">Cambio a ${escapeHTML(normalizzaSarone(b.stazioneCambio || ""))} (${formattaMinutiAttesa(b.attesaCambioMin)})</span>`
-          : "";
-
         return `
-        <div class="flex flex-wrap justify-between items-center bg-slate-50 border p-3 rounded-xl gap-2">
+        <div class="flex flex-col sm:flex-row justify-between sm:items-center bg-slate-50 p-3 rounded-xl border gap-2">
           <div>
-            <strong class="font-mono">${b.pnr}</strong> • <strong>${escapeHTML(b.passeggero)}</strong> • ${escapeHTML(b.treno)}
-            (${escapeHTML(normalizzaSarone(b.partenza))} ${frecciaHTML("w-3 h-3 text-slate-500")} ${escapeHTML(normalizzaSarone(b.arrivo))}, ${formattaData(b.dataViaggio)} ${normalizzaOraDisplay(b.oraP)}-${normalizzaOraDisplay(b.oraA)})
-            ${cambioInfo} • <strong>€ ${b.prezzo}</strong> • <span class="italic">${metodoLabel}</span> ${statoBadge}
+            <span class="font-mono font-bold bg-slate-200 px-2 py-0.5 rounded">${b.pnr}</span>
+            <strong class="ml-1">${escapeHTML(b.passeggero)}</strong> • <span class="inline-flex items-center">${escapeHTML(normalizzaSarone(b.partenza))} ${frecciaHTML("w-3 h-3 text-slate-500")} ${escapeHTML(normalizzaSarone(b.arrivo))}</span> (${escapeHTML(b.treno)}, ${formattaData(b.dataViaggio)} ${b.oraP}) • <strong>€ ${b.prezzo}</strong>
+            <span class="ml-1 text-[10px] font-bold px-2 py-0.5 rounded ${b.metodoPagamento === "bordo" ? "bg-amber-100 text-amber-900" : "bg-slate-200 text-slate-800"}">
+              ${b.metodoPagamento === "bordo" ? "Paga a bordo" : "Paga ora"}
+            </span>
+            ${hasCambio ? `<span class="ml-1 text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded">Cambio: ${escapeHTML(normalizzaSarone(b.stazioneCambio || ""))}</span>` : ""}
+            ${b.obliterato ? `<span class="ml-1 text-[10px] font-bold bg-slate-700 text-white px-2 py-0.5 rounded">Convalidato</span>` : ""}
           </div>
-          <div class="flex gap-1.5 flex-wrap">
+          <div class="flex flex-wrap items-center gap-2 shrink-0">
             ${
-              !b.pagato
-                ? `<button onclick="approvaPagamentoBiglietto('${b.pnr}')" class="bg-[#00685E] text-white px-3 py-1 rounded-lg font-bold">Approva Pagamento</button>`
-                : `<button onclick="revocaPagamentoBiglietto('${b.pnr}')" class="bg-amber-500 text-white px-3 py-1 rounded-lg font-bold">Revoca</button>`
+              b.pagato
+                ? `<span class="text-[#00685E] font-bold">Pagato</span>
+                   <button onclick="revocaPagamentoBiglietto('${b.pnr}')" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-2.5 py-1 rounded-lg font-bold">Revoca</button>`
+                : `<button onclick="approvaPagamentoBiglietto('${b.pnr}')" class="bg-[#00685E] text-white px-3 py-1 rounded-lg font-bold">Approva Pagamento</button>`
             }
-            <button onclick="eliminaBigliettoAdmin('${b.pnr}')" class="bg-red-100 text-ti-red px-2.5 py-1 rounded-lg font-bold">Elimina</button>
+            <button onclick="eliminaBigliettoAdmin('${b.pnr}')" class="bg-red-100 hover:bg-red-200 text-red-700 px-2.5 py-1 rounded-lg font-bold">Elimina</button>
           </div>
         </div>`;
       }).join("") || `<p class="text-slate-400">Nessun biglietto presente.</p>`;
 
-      const gruppiTap = {};
-      (db.taps || []).forEach(tp => {
-        const key = `${(tp.passeggero || "").trim().toLowerCase()}||${(tp.treno || "").trim().toLowerCase()}`;
-        if (!gruppiTap[key]) {
-          gruppiTap[key] = {
-            passeggero: tp.passeggero,
-            treno: tp.treno,
-            taps: []
-          };
-        }
-        gruppiTap[key].taps.push(tp);
-      });
+      const gruppiTap = [...coppieTap.values()];
+      const tapAperti = gruppiTap.filter(x => x.tap1 && !x.tap2);
+      const tapCompleti = gruppiTap.filter(x => x.tap1 && x.tap2);
 
-      const soloPrimoTap = [];
-      const entrambiTap = [];
-      Object.values(gruppiTap).forEach(g => {
-        g.taps.sort((a, b) => String(a.ora || "").localeCompare(String(b.ora || "")));
-        if (g.taps.length === 1) {
-          soloPrimoTap.push(g);
-        } else if (g.taps.length >= 2) {
-          entrambiTap.push(g);
-        }
-      });
-
-      const countSoloPrimoEl = document.getElementById("admin-count-solo-primo-tap");
-      const boxSoloPrimoEl = document.getElementById("admin-box-solo-primo-tap");
-      if (countSoloPrimoEl && boxSoloPrimoEl) {
-        countSoloPrimoEl.innerText = String(soloPrimoTap.length);
-        boxSoloPrimoEl.innerHTML = soloPrimoTap.length > 0
-          ? soloPrimoTap.map(g => `
-              <div class="bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
-                <strong>${escapeHTML(g.passeggero)}</strong> • <span class="text-slate-700">${formattaTestoConFrecceHTML(g.treno)}</span>
-                <div class="text-[11px] text-red-800 font-mono">1° Tap: ${g.taps[0].ora} (${formattaData(g.taps[0].data)})</div>
-              </div>
-            `).join("")
-          : `<p class="text-slate-400 italic">Nessun passeggero con solo il primo Tap.</p>`;
-      }
-
-      const countEntrambiEl = document.getElementById("admin-count-entrambi-tap");
-      const boxEntrambiEl = document.getElementById("admin-box-entrambi-tap");
-      if (countEntrambiEl && boxEntrambiEl) {
-        countEntrambiEl.innerText = String(entrambiTap.length);
-        boxEntrambiEl.innerHTML = entrambiTap.length > 0
-          ? entrambiTap.map(g => {
-              const primo = g.taps[0];
-              const ultimo = g.taps[g.taps.length - 1];
-              return `
-              <div class="bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
-                <strong>${escapeHTML(g.passeggero)}</strong> • <span class="text-slate-700">${formattaTestoConFrecceHTML(g.treno)}</span>
-                <div class="text-[11px] text-[#00685E] font-mono">1° Tap: ${primo.ora} • 2° Tap: ${ultimo.ora}</div>
-              </div>`;
-            }).join("")
-          : `<p class="text-slate-400 italic">Nessun passeggero con entrambi i Tap completati.</p>`;
-      }
-
-      document.getElementById("admin-riepilogo-tap-aperti").innerHTML = soloPrimoTap.length > 0
-        ? `<div class="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs">
-            <div class="font-black text-amber-900 mb-1">Passeggeri con solo 1° Tap (in viaggio o senza 2° Tap):</div>
-            <ul class="list-disc pl-5 space-y-0.5 text-amber-950">
-              ${soloPrimoTap.map(g => `<li><strong>${escapeHTML(g.passeggero)}</strong> • ${formattaTestoConFrecceHTML(g.treno)} (1° Tap alle ${g.taps[0].ora} del ${formattaData(g.taps[0].data)})</li>`).join("")}
-            </ul>
+      document.getElementById("admin-riepilogo-tap-aperti").innerHTML = tapAperti.length > 0
+        ? `<div class="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-1">
+             <div class="font-black text-amber-900 text-xs">Tap aperti (manca 2° Tap di discesa): ${tapAperti.length}</div>
+             ${tapAperti.map(x => `<div class="text-[11px] text-amber-950 flex flex-wrap items-center">• <strong>${escapeHTML(x.passeggero)}</strong> su <span class="ml-1 inline-flex items-center">${formattaTestoConFrecceHTML(x.treno)}</span> (${x.data} alle ${x.tap1.ora})</div>`).join("")}
            </div>`
         : "";
 
-      document.getElementById("admin-riepilogo-tap-completi").innerHTML = entrambiTap.length > 0
-        ? `<div class="bg-emerald-50 border border-emerald-300 rounded-xl p-3 text-xs">
-            <div class="font-black text-[#00685E] mb-1">Passeggeri con entrambi i Tap effettuati (salita e discesa):</div>
-            <ul class="list-disc pl-5 space-y-0.5 text-emerald-950">
-              ${entrambiTap.map(g => {
-                const primo = g.taps[0];
-                const ultimo = g.taps[g.taps.length - 1];
-                return `<li><strong>${escapeHTML(g.passeggero)}</strong> • ${formattaTestoConFrecceHTML(g.treno)} (1° Tap: <strong>${primo.ora}</strong> • 2° Tap: <strong>${ultimo.ora}</strong>)</li>`;
-              }).join("")}
-            </ul>
+      document.getElementById("admin-riepilogo-tap-completi").innerHTML = tapCompleti.length > 0
+        ? `<div class="bg-emerald-50 border border-emerald-300 rounded-xl p-3 space-y-1">
+             <div class="font-black text-[#00685E] text-xs">Viaggi Tap & Tap completi (1° + 2° Tap): ${tapCompleti.length}</div>
+             ${tapCompleti.map(x => `<div class="text-[11px] text-emerald-950 flex flex-wrap items-center">• <strong>${escapeHTML(x.passeggero)}</strong> su <span class="ml-1 inline-flex items-center">${formattaTestoConFrecceHTML(x.treno)}</span> (${x.data}: 1° Tap ${x.tap1.ora} -> 2° Tap ${x.tap2.ora})</div>`).join("")}
            </div>`
         : "";
 
       document.getElementById("admin-lista-taps").innerHTML = db.taps.map(t => {
-        const gpsInfo = (t.lat !== null && t.lat !== undefined && t.lat !== "" && t.lng !== null && t.lng !== undefined && t.lng !== "")
+        const gpsText = (t.lat !== null && t.lat !== undefined && t.lat !== "")
           ? `GPS: ${t.lat}, ${t.lng}${t.accuracy ? ` (±${t.accuracy}m)` : ""}`
-          : `GPS non disponibile (${escapeHTML(t.gpsErrore || "permesso negato")})`;
+          : `GPS: non rilevato${t.gpsErrore ? ` (${escapeHTML(t.gpsErrore)})` : ""}`;
+        return `
+          <div class="bg-slate-50 p-3 rounded-xl border flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1">
+            <div>
+              <strong>${escapeHTML(t.passeggero)}</strong> • <span class="inline-flex items-center">${formattaTestoConFrecceHTML(t.treno)}</span>
+              <div class="text-[11px] text-slate-500">${gpsText}</div>
+            </div>
+            <span class="text-slate-500 font-mono text-[11px]">${t.data} • ${t.ora}</span>
+          </div>`;
+      }).join("") || `<p class="text-slate-400">Nessun Tap registrato finora.</p>`;
+
+      const filtroTreniQuery = (document.getElementById("admin-filtro-treni")?.value || "").trim().toLowerCase();
+      const treniAdminFiltrati = db.treni.filter(t => {
+        if (!filtroTreniQuery) return true;
+        return (
+          String(t.numero || "").toLowerCase().includes(filtroTreniQuery) ||
+          `${t.categoria} ${t.numero}`.toLowerCase().includes(filtroTreniQuery) ||
+          String(t.partenza || "").toLowerCase().includes(filtroTreniQuery) ||
+          String(t.arrivo || "").toLowerCase().includes(filtroTreniQuery)
+        );
+      });
+
+      document.getElementById("admin-lista-treni").innerHTML = treniAdminFiltrati.map(t => {
+        const fermateText = Array.isArray(t.fermate) && t.fermate.length > 0
+          ? t.fermate.map(f => `${normalizzaSarone(f.stazione)} (${f.ora}, € ${Number(f.prezzoDaPartenza).toFixed(2)})`).join(" -> ")
+          : "Diretto";
+        const cap = getStatoCapienzaTreno(t);
+        const capLabel = cap.illimitati ? "Posti: illimitati" : `Posti: ${cap.occupati}/${cap.max} (residui ${cap.residui})`;
+        const manualeMin = estraiMinutiRitardoManuale(t);
+        const totMin = calcolaRitardoTotaleMinuti(t);
+        const dicituraAttuale = getDicituraStatoSemplice(t);
 
         return `
-        <div class="bg-slate-50 border p-2.5 rounded-xl flex flex-wrap justify-between items-center gap-2">
-          <div>
-            <strong>${escapeHTML(t.passeggero)}</strong> • ${formattaTestoConFrecceHTML(t.treno)} • ${formattaData(t.data)} ore <strong>${t.ora}</strong>
-            <div class="text-[11px] text-slate-500 font-mono">${gpsInfo}</div>
+        <div class="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3 text-xs">
+          <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-200 pb-2.5">
+            <div>
+              ${badgeCategoriaHTML(t.categoria)} <strong>${escapeHTML(t.numero)}</strong> • <span class="inline-flex items-center">${escapeHTML(normalizzaSarone(t.partenza))} (${t.oraP}) ${frecciaHTML("w-3 h-3 text-slate-600")} ${escapeHTML(normalizzaSarone(t.arrivo))} (${t.oraA})</span> • <strong>€ ${Number(t.prezzo).toFixed(2)}</strong>
+              <span class="text-slate-500 ml-1">(${formattaData(t.dataViaggio)})</span>
+              <span class="ml-2 text-[10px] font-bold bg-slate-200 text-slate-700 px-2 py-0.5 rounded">${capLabel}</span>
+              <span class="ml-1 text-[10px] font-black px-2 py-0.5 rounded ${t.stato === 'Cancellato' ? 'bg-red-100 text-red-800' : (totMin > 0 ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-[#00685E]')}">${escapeHTML(dicituraAttuale)}</span>
+              <div class="text-[11px] text-slate-500 mt-1">Fermate: ${escapeHTML(fermateText)}</div>
+            </div>
+            <div class="flex flex-wrap gap-1.5 shrink-0">
+              <button onclick="apriModificaTreno(${t.id})" class="bg-slate-800 hover:bg-black text-white px-2.5 py-1.5 rounded-lg font-bold">Modifica</button>
+              <button onclick="duplicaTreno(${t.id})" class="bg-sky-700 hover:bg-sky-800 text-white px-2.5 py-1.5 rounded-lg font-bold">Duplica</button>
+              <button onclick="eliminaTreno(${t.id})" class="bg-red-100 hover:bg-red-200 text-ti-red px-2.5 py-1.5 rounded-lg font-bold">Elimina</button>
+            </div>
+          </div>
+
+          <div class="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
+            <div class="text-[10px] font-black uppercase tracking-wider text-slate-400">Circolazione & Ritardi</div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button onclick="cambiaStatoTreno(${t.id}, 'In orario')" class="bg-[#00685E] text-white px-2.5 py-1 rounded-lg font-bold">In orario</button>
+              <button onclick="cambiaStatoTreno(${t.id}, 'Ritardo 5 min')" class="bg-amber-500 text-white px-2 py-1 rounded-lg font-bold">+5m</button>
+              <button onclick="cambiaStatoTreno(${t.id}, 'Ritardo 15 min')" class="bg-amber-600 text-white px-2 py-1 rounded-lg font-bold">+15m</button>
+              <button onclick="cambiaStatoTreno(${t.id}, 'Ritardo 30 min')" class="bg-orange-600 text-white px-2 py-1 rounded-lg font-bold">+30m</button>
+              <input type="number" id="ritardo-min-${t.id}" value="${manualeMin || ''}" placeholder="Min (+/-)" class="w-24 border rounded-lg px-2 py-1 text-xs font-mono" />
+              <button onclick="impostaRitardoCustom(${t.id})" class="bg-amber-700 text-white px-2.5 py-1 rounded-lg font-bold">Applica</button>
+              <button onclick="cambiaStatoTreno(${t.id}, 'Cancellato')" class="bg-ti-red text-white px-2.5 py-1 rounded-lg font-bold">Cancellato</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5 pt-1">
+              <input type="text" id="motivo-stato-${t.id}" value="${escapeHTML(normalizzaSarone(t.motivoStato || ''))}" placeholder="Motivo ritardo/cancellazione (es. Guasto tecnico)..." class="flex-grow min-w-[200px] border rounded-lg px-2.5 py-1 text-xs bg-slate-50" />
+              <button onclick="salvaMotivoTreno(${t.id})" class="bg-slate-700 hover:bg-slate-800 text-white px-2.5 py-1 rounded-lg font-bold">Salva motivo</button>
+            </div>
           </div>
         </div>`;
-      }).join("") || `<p class="text-slate-400">Nessun Tap registrato.</p>`;
+      }).join("") || `<p class="text-xs text-slate-400">Nessun treno pubblicato.</p>`;
 
+      renderSezioneCircolazioneAdmin();
       renderTabellone();
-      if (prossimeOggiAperte) {
-        renderProssimeSoluzioniOggi();
-      }
     }
 
     function renderTabellone() {
       const tbody = document.getElementById("tabellone-tbody");
-      const treniAttivi = db.treni.filter(t => !trenoArrivatoPassato(t));
+      if (!tbody) return;
 
-      tbody.innerHTML = treniAttivi.map(t => {
-        const ritMin = estraiMinutiRitardo(t);
+      const treniVisibili = db.treni.filter(t => !trenoArrivatoPassato(t));
+
+      tbody.innerHTML = treniVisibili.map(t => {
+        const totMin = calcolaRitardoTotaleMinuti(t);
         const dicituraStato = getDicituraStatoSemplice(t);
         const isCancellato = t.stato === "Cancellato";
-        const statoColor = isCancellato
-          ? "text-red-400 font-black"
-          : (ritMin > 0 ? "text-amber-300 font-bold" : "text-emerald-400 font-bold");
 
-        const ritardoColTesto = isCancellato
-          ? `<span class="text-red-400 font-bold">Soppresso</span>`
-          : (ritMin > 0 ? `<span class="text-amber-300 font-mono font-bold">+${ritMin}</span>` : `<span class="text-slate-500 font-mono">0</span>`);
+        const badgeStato = isCancellato
+          ? `<span class="bg-red-500/20 text-red-300 border border-red-500/40 px-2.5 py-1 rounded-full text-xs font-bold">${escapeHTML(dicituraStato)}</span>`
+          : (totMin > 0
+              ? `<span class="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-2.5 py-1 rounded-full text-xs font-bold">${escapeHTML(dicituraStato)}</span>`
+              : `<span class="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2.5 py-1 rounded-full text-xs font-bold">${escapeHTML(dicituraStato)}</span>`);
+
+        const ritardoCol = isCancellato
+          ? `<span class="text-slate-500 font-mono text-xs">-</span>`
+          : (totMin > 0
+              ? `<span class="text-amber-300 font-mono font-black text-xs">+${totMin}</span>`
+              : `<span class="text-emerald-300 font-mono font-bold text-xs">${totMin}</span>`);
 
         return `
         <tr onclick="apriDettagliTabellone(${t.id}, false)" class="hover:bg-slate-800/70 transition cursor-pointer">
-          <td class="py-3.5 px-3 font-mono text-xs text-slate-300">${formattaData(t.dataViaggio)}</td>
-          <td class="py-3.5 px-3">${badgeCategoriaHTML(t.categoria)}</td>
-          <td class="py-3.5 px-3 font-mono font-bold text-white">${escapeHTML(t.numero)}</td>
-          <td class="py-3.5 px-3 font-semibold text-slate-100">${escapeHTML(normalizzaSarone(t.partenza))}</td>
-          <td class="py-3.5 px-3 font-semibold text-slate-100">${escapeHTML(normalizzaSarone(t.arrivo))}</td>
-          <td class="py-3.5 px-3 font-mono text-white font-bold">${normalizzaOraDisplay(t.oraP)} ${frecciaHTML("w-3 h-3 text-white")} ${normalizzaOraDisplay(t.oraA)}</td>
-          <td class="py-3.5 px-3">${ritardoColTesto}</td>
-          <td class="py-3.5 px-3 ${statoColor}">${escapeHTML(dicituraStato)}</td>
-          <td class="py-3.5 px-3 text-right">
-            <button type="button" onclick="apriDettagliTabellone(${t.id}, true); event.stopPropagation();" class="text-xs bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 px-2.5 py-1 rounded-lg font-bold">
-              Fermate & Live
+          <td class="py-3.5 px-3 font-mono text-xs text-slate-300 whitespace-nowrap">${formattaData(t.dataViaggio)}</td>
+          <td class="py-3.5 px-3 whitespace-nowrap">${badgeCategoriaHTML(t.categoria)}</td>
+          <td class="py-3.5 px-3 font-mono font-bold text-white whitespace-nowrap">${escapeHTML(t.numero)}</td>
+          <td class="py-3.5 px-3 font-semibold text-slate-200 whitespace-nowrap">${escapeHTML(normalizzaSarone(t.partenza))}</td>
+          <td class="py-3.5 px-3 font-semibold text-slate-200 whitespace-nowrap">${escapeHTML(normalizzaSarone(t.arrivo))}</td>
+          <td class="py-3.5 px-3 font-mono text-emerald-300 font-bold whitespace-nowrap">${t.oraP} ${frecciaHTML("w-3 h-3 text-emerald-300")} ${t.oraA}</td>
+          <td class="py-3.5 px-3 whitespace-nowrap">${ritardoCol}</td>
+          <td class="py-3.5 px-3 whitespace-nowrap">${badgeStato}</td>
+          <td class="py-3.5 px-3 text-right whitespace-nowrap">
+            <button type="button" onclick="toggleRigaTabelloneLive(${t.id}, event)" class="text-xs font-bold text-emerald-300 hover:underline mr-2">
+             
+              Dettaglio
             </button>
+          </td>
+        </tr>
+        <tr id="tabellone-live-row-${t.id}" class="hidden bg-slate-900/90">
+          <td colspan="9" class="p-3 sm:p-4">
+            ${renderSchedaLiveTreno(t, { compatto: true })}
           </td>
         </tr>`;
       }).join("") || `<tr><td colspan="9" class="py-8 text-center text-slate-500">Nessun treno programmato in tabellone.</td></tr>`;
     }
+
     function formattaData(isoDate) {
-      if (!isoDate || typeof isoDate !== "string" || !isoDate.includes("-")) return isoDate || "";
+      if (!isoDate) return "";
       const [y, m, d] = isoDate.split("-");
       return `${d}/${m}/${y}`;
-    }
-
-    async function svuotaTaps() {
-      if (!confirm("Azzerare tutti i Tap registrati? L'operazione non è reversibile.")) return;
-      db.taps = [];
-      await salvaDatabase();
     }
   </script>
 </body>
