@@ -1741,6 +1741,7 @@
 
       const ultimaEffIdx = getIndiceUltimaFermataEffettuata(t, punti);
       const haSpuntaManuale = ultimaEffIdx >= 0;
+      const spuntateSet = new Set(Array.isArray(t.fermateEffettuate) ? t.fermateEffettuate.map(Number) : []);
 
       const nowTs = new Date().getTime();
       const ritMs = ritMin * 60000;
@@ -1770,9 +1771,20 @@
         });
       }
 
+      const isOraInRitardo = (stimataStr, effettivaStr) => {
+        if (ritMin > 0) return true;
+        const mStim = oraInMinuti(stimataStr);
+        const mEff = oraInMinuti(effettivaStr);
+        if (mStim === null || mEff === null) return false;
+        let diff = mEff - mStim;
+        if (diff < -720) diff += 1440;
+        return diff > 0;
+      };
+
       const fermateHtml = punti.map((pt, idx) => {
         const isLast = idx === punti.length - 1;
         const effettuata = !isCancellato && indiceSuperato >= idx;
+        const spuntataAdmin = !isCancellato && spuntateSet.has(idx);
         const orari = calcolaOrariFermata(t, punti, idx, pt.ora, ritMin);
 
         const dotHtml = effettuata
@@ -1783,7 +1795,16 @@
           ? `<div class="w-[2px] flex-grow my-0.5 ${effettuata ? 'bg-ti-red' : 'bg-slate-300'}"></div>`
           : "";
 
-        const effClass = (orari.partenzaEffettivaSalvata || ritMin > 0) ? 'text-amber-700' : 'text-[#00685E]';
+        const stileStimato = "font-semibold text-slate-800";
+        const arrEffInRitardo = isOraInRitardo(orari.arrStimato, orari.arrEffettivo);
+        const partEffInRitardo = isOraInRitardo(orari.partStimata, orari.partEffettiva);
+
+        const stileArrEff = spuntataAdmin
+          ? `font-black ${arrEffInRitardo ? 'text-amber-600' : 'text-[#00685E]'}`
+          : stileStimato;
+        const stilePartEff = spuntataAdmin
+          ? `font-black ${partEffInRitardo ? 'text-amber-600' : 'text-[#00685E]'}`
+          : stileStimato;
 
         let boxOrariHtml = "";
         if (orari.isOrigine) {
@@ -1791,11 +1812,11 @@
             <div class="mt-1 grid grid-cols-2 gap-1.5 text-[11px] font-mono bg-white border border-slate-200/90 rounded-lg px-2 py-1">
               <div>
                 <span class="block text-[9px] font-sans uppercase font-bold text-slate-400">Part. Stimata</span>
-                <strong class="text-slate-800">${orari.partStimata}</strong>
+                <span class="${stileStimato}">${orari.partStimata}</span>
               </div>
               <div>
                 <span class="block text-[9px] font-sans uppercase font-bold text-slate-400">Part. Effettiva</span>
-                <strong class="${effClass}">${orari.partEffettiva}</strong>
+                <span class="${stilePartEff}">${orari.partEffettiva}</span>
               </div>
             </div>`;
         } else if (orari.isCapolinea) {
@@ -1803,11 +1824,11 @@
             <div class="mt-1 grid grid-cols-2 gap-1.5 text-[11px] font-mono bg-white border border-slate-200/90 rounded-lg px-2 py-1">
               <div>
                 <span class="block text-[9px] font-sans uppercase font-bold text-slate-400">Arr. Stimato</span>
-                <strong class="text-slate-800">${orari.arrStimato}</strong>
+                <span class="${stileStimato}">${orari.arrStimato}</span>
               </div>
               <div>
                 <span class="block text-[9px] font-sans uppercase font-bold text-slate-400">Arr. Effettivo</span>
-                <strong class="${effClass}">${orari.arrEffettivo}</strong>
+                <span class="${stileArrEff}">${orari.arrEffettivo}</span>
               </div>
             </div>`;
         } else {
@@ -1815,19 +1836,19 @@
             <div class="mt-1 grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px] font-mono bg-white border border-slate-200/90 rounded-lg px-2 py-1">
               <div>
                 <span class="block text-[9px] font-sans uppercase font-bold text-slate-400">Arr. Stimato</span>
-                <strong class="text-slate-800">${orari.arrStimato}</strong>
+                <span class="${stileStimato}">${orari.arrStimato}</span>
               </div>
               <div>
                 <span class="block text-[9px] font-sans uppercase font-bold text-slate-400">Arr. Effettivo</span>
-                <strong class="${effClass}">${orari.arrEffettivo}</strong>
+                <span class="${stileArrEff}">${orari.arrEffettivo}</span>
               </div>
               <div>
                 <span class="block text-[9px] font-sans uppercase font-bold text-slate-400">Part. Stimata</span>
-                <strong class="text-slate-800">${orari.partStimata}</strong>
+                <span class="${stileStimato}">${orari.partStimata}</span>
               </div>
               <div>
                 <span class="block text-[9px] font-sans uppercase font-bold text-slate-400">Part. Effettiva</span>
-                <strong class="${effClass}">${orari.partEffettiva}</strong>
+                <span class="${stilePartEff}">${orari.partEffettiva}</span>
               </div>
             </div>`;
         }
@@ -4156,8 +4177,22 @@
     function stampaCartelloQRTreno() {
       const trenoId = document.getElementById("admin-qr-treno").value;
       if (!trenoId) return alert("Seleziona prima un treno.");
-      const canvas = document.getElementById("qr-treno-canvas");
+
+      generaQRTreno();
+
       const trenoObj = db.treni.find(t => String(t.id) === String(trenoId));
+      const label = trenoObj
+        ? `${trenoObj.categoria} ${trenoObj.numero} (${normalizzaSarone(trenoObj.partenza)} -> ${normalizzaSarone(trenoObj.arrivo)} • ${formattaData(trenoObj.dataViaggio)} ${trenoObj.oraP})`
+        : `Treno ${trenoId}`;
+      const baseUrl = window.location.origin + window.location.pathname;
+      const tapUrl = `${baseUrl}?tapId=${encodeURIComponent(trenoId)}&tap=${encodeURIComponent(label)}`;
+
+      const tempCanvas = document.createElement("canvas");
+      new QRious({
+        element: tempCanvas,
+        value: tapUrl,
+        size: 320
+      });
 
       const logoEl = document.getElementById("stampa-qr-logo");
       const logoSrc = db.logoBase64 || document.getElementById("navbar-logo")?.getAttribute("src") || "";
@@ -4174,16 +4209,17 @@
       document.getElementById("stampa-qr-dettagli").innerText = trenoObj
         ? `${normalizzaSarone(trenoObj.partenza)} -> ${normalizzaSarone(trenoObj.arrivo)} • ${formattaData(trenoObj.dataViaggio)} (${trenoObj.oraP} - ${trenoObj.oraA})`
         : "";
-      document.getElementById("stampa-qr-img").src = canvas.toDataURL("image/png");
-      document.getElementById("area-stampa-qr").classList.remove("hidden");
-      window.print();
-      document.getElementById("area-stampa-qr").classList.add("hidden");
-    }
 
-    async function svuotaTaps() {
-      if (!confirm("Azzerare tutto lo storico dei Tap & Tap?")) return;
-      db.taps = [];
-      await salvaDatabase();
+      const imgQr = document.getElementById("stampa-qr-img");
+      imgQr.src = tempCanvas.toDataURL("image/png");
+
+      const areaStampa = document.getElementById("area-stampa-qr");
+      areaStampa.classList.remove("hidden");
+
+      setTimeout(() => {
+        window.print();
+        areaStampa.classList.add("hidden");
+      }, 150);
     }
 
     function loginControllore() {
@@ -4697,7 +4733,7 @@
           <td class="py-3.5 px-3 font-mono font-bold text-white">${escapeHTML(t.numero)}</td>
           <td class="py-3.5 px-3 font-semibold text-slate-100">${escapeHTML(normalizzaSarone(t.partenza))}</td>
           <td class="py-3.5 px-3 font-semibold text-slate-100">${escapeHTML(normalizzaSarone(t.arrivo))}</td>
-          <td class="py-3.5 px-3 font-mono text-emerald-300 font-bold">${normalizzaOraDisplay(t.oraP)} ${frecciaHTML("w-3 h-3 text-emerald-400")} ${normalizzaOraDisplay(t.oraA)}</td>
+          <td class="py-3.5 px-3 font-mono text-white font-bold">${normalizzaOraDisplay(t.oraP)} ${frecciaHTML("w-3 h-3 text-white")} ${normalizzaOraDisplay(t.oraA)}</td>
           <td class="py-3.5 px-3">${ritardoColTesto}</td>
           <td class="py-3.5 px-3 ${statoColor}">${escapeHTML(dicituraStato)}</td>
           <td class="py-3.5 px-3 text-right">
@@ -4707,12 +4743,6 @@
           </td>
         </tr>`;
       }).join("") || `<tr><td colspan="9" class="py-8 text-center text-slate-500">Nessun treno programmato in tabellone.</td></tr>`;
-    }
-
-    function formattaData(isoStr) {
-      if (!isoStr) return "";
-      const [y, m, d] = isoStr.split("-");
-      return `${d}/${m}/${y}`;
     }
   </script>
 </body>
