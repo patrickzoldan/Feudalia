@@ -4744,6 +4744,17 @@
         </tr>`;
       }).join("") || `<tr><td colspan="9" class="py-8 text-center text-slate-500">Nessun treno programmato in tabellone.</td></tr>`;
     }
+    function formattaData(isoDate) {
+      if (!isoDate || typeof isoDate !== "string" || !isoDate.includes("-")) return isoDate || "";
+      const [y, m, d] = isoDate.split("-");
+      return `${d}/${m}/${y}`;
+    }
+
+    async function svuotaTaps() {
+      if (!confirm("Azzerare tutti i Tap registrati? L'operazione non è reversibile.")) return;
+      db.taps = [];
+      await salvaDatabase();
+    }
   </script>
 </body>
 </html>
