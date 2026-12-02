@@ -91,6 +91,76 @@
         page-break-after: avoid;
         break-after: avoid;
       }
+
+      //////////////////////////////////////////////////////////
+<!-- Overlay Manutenzione -->
+<div id="maintenance-overlay" role="dialog" aria-modal="true" aria-labelledby="maint-title">
+  <div class="maint-card">
+    <div class="maint-badge">MANUTENZIONE</div>
+    <h1 id="maint-title">Sito temporaneamente in manutenzione</h1>
+    <p>Stiamo effettuando aggiornamenti tecnici per migliorare il servizio. Torneremo online il prima possibile.</p>
+    <div class="maint-meta">Stato: lavori in corso</div>
+  </div>
+</div>
+
+<style>
+  #maintenance-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 999999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(15, 23, 42, 0.85);
+    backdrop-filter: blur(6px);
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+
+  .maint-card {
+    width: 100%;
+    max-width: 460px;
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 14px;
+    padding: 28px 24px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    text-align: center;
+  }
+
+  .maint-badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #9a3412;
+    background: #ffedd5;
+    padding: 6px 10px;
+    border-radius: 999px;
+    margin-bottom: 14px;
+  }
+
+  .maint-card h1 {
+    margin: 0 0 10px;
+    font-size: 22px;
+    line-height: 1.25;
+  }
+
+  .maint-card p {
+    margin: 0 0 18px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: #475569;
+  }
+
+  .maint-meta {
+    font-size: 13px;
+    color: #64748b;
+    border-top: 1px solid #e2e8f0;
+    padding-top: 12px;
+  }
+</style>
+      /////////////////////////////////////////////////////////
     }
   </style>
 </head>
