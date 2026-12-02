@@ -1321,72 +1321,7 @@
     }
 
     // Calcola ritardo totale: il ritardo manuale sovrascrive il sistema, e se arriva un tap con scostamento diverso riallinea
-    function calcolaRitardoTotaleMinuti(treno) {
-      if (!treno || !isLiveTrackingAttivo(treno) || treno.stato === "Cancellato") return 0;
-
-      const punti = getItinerarioCompletoTreno(treno);
-      const partEffMap = getPartenzeEffettiveMap(treno);
-      const arrEffMap = getArriviEffettiviMap(treno);
-
-      let ultimoTapScost = null;
-      for (let i = punti.length - 1; i >= 0; i--) {
-        const arrEff = arrEffMap[String(i)];
-        if (isOraValida(arrEff) && isOraValida(punti[i].ora)) {
-          ultimoTapScost = scostamentoMinutiConSegno(punti[i].ora, arrEff);
-          break;
-        }
-        const partEff = partEffMap[String(i)];
-        if (isOraValida(partEff) && isOraValida(punti[i].ora)) {
-          ultimoTapScost = scostamentoMinutiConSegno(punti[i].ora, partEff);
-          break;
-        }
-      }
-
-      const haRitardoManuale = treno.stato && /ritardo\s+(-?\d+)\s*min/i.test(String(treno.stato));
-      const manualeMin = estraiMinutiRitardoManuale(treno);
-
-      if (ultimoTapScost !== null) {
-        return ultimoTapScost;
-      }
-      if (haRitardoManuale) {
-        return manualeMin;
-      }
-      return 0;
-    }
-
-    // Calcola gli orari stimati (spostati dal ritardo/scostamento) ed effettivi (ND fino a tap manuale)
-    function calcolaOrariFermata(treno, punti, idx, oraProgStr) {
-      const partEffMap = getPartenzeEffettiveMap(treno);
-      const arrEffMap = getArriviEffettiviMap(treno);
-      const isOrigine = idx === 0;
-      const isCapolinea = idx === punti.length - 1;
-
-      const oraBase = isOraValida(oraProgStr) ? normalizzaOraDisplay(oraProgStr) : "ND";
-      const ritAttivo = isLiveTrackingAttivo(treno) && treno.stato !== "Cancellato"
-        ? calcolaRitardoTotaleMinuti(treno)
-        : 0;
-
-      const arrStimato = oraBase === "ND" ? "ND" : aggiungiMinutiOraStr(oraBase, ritAttivo);
-      const partStimato = oraBase === "ND" ? "ND" : aggiungiMinutiOraStr(oraBase, ritAttivo);
-
-      // Su quelle effettive deve essere contrassegnato ND fino a tap manuale su arrivo e/o partenza
-      const partenzaEffettivaSalvata = isOraValida(partEffMap[String(idx)]) ? partEffMap[String(idx)] : "";
-      const arrivoEffettivoSalvato = isOraValida(arrEffMap[String(idx)]) ? arrEffMap[String(idx)] : "";
-
-      const partEffettiva = partenzaEffettivaSalvata ? partenzaEffettivaSalvata : "ND";
-      const arrEffettivo = arrivoEffettivoSalvato ? arrivoEffettivoSalvato : "ND";
-
-      return {
-        isOrigine,
-        isCapolinea,
-        arrStimato,
-        arrEffettivo,
-        partStimato,
-        partEffettiva,
-        partenzaEffettivaSalvata,
-        arrivoEffettivoSalvato
-      };
-    }
+    
 
     function estraiMinutiRitardo(treno) {
       return calcolaRitardoTotaleMinuti(treno);
@@ -1421,6 +1356,87 @@
       return motivo ? `${stato} (${motivo})` : stato;
     }
 
+function getIndiceUltimoTapEffettivo(treno, punti) {
+      const partEffMap = getPartenzeEffettiveMap(treno);
+      const arrEffMap = getArriviEffettiviMap(treno);
+      let ultimoIdx = -1;
+      for (let i = 0; i < punti.length; i++) {
+        if (isOraValida(arrEffMap[String(i)]) || isOraValida(partEffMap[String(i)])) {
+          ultimoIdx = i;
+        }
+      }
+      return ultimoIdx;
+    }
+
+    function calcolaRitardoTotaleMinuti(treno) {
+      if (!treno || !isLiveTrackingAttivo(treno) || treno.stato === "Cancellato" || treno.stato === "Non partito") return 0;
+
+      const punti = getItinerarioCompletoTreno(treno);
+      const partEffMap = getPartenzeEffettiveMap(treno);
+      const arrEffMap = getArriviEffettiviMap(treno);
+
+      const haRitardoManuale = treno.stato && /ritardo\s+(-?\d+)\s*min/i.test(String(treno.stato));
+      const manualeMin = estraiMinutiRitardoManuale(treno);
+      const ultimoTapIdx = getIndiceUltimoTapEffettivo(treno, punti);
+
+      let ultimoTapScost = null;
+      if (ultimoTapIdx >= 0) {
+        const arrEff = arrEffMap[String(ultimoTapIdx)];
+        const partEff = partEffMap[String(ultimoTapIdx)];
+        const oraRifProg = punti[ultimoTapIdx]?.ora;
+        if (isOraValida(arrEff) && isOraValida(oraRifProg)) {
+          ultimoTapScost = scostamentoMinutiConSegno(oraRifProg, arrEff);
+        } else if (isOraValida(partEff) && isOraValida(oraRifProg)) {
+          ultimoTapScost = scostamentoMinutiConSegno(oraRifProg, partEff);
+        }
+      }
+
+      if (ultimoTapIdx >= 0 && ultimoTapScost !== null) {
+        const scostManualeDopoTap = treno.ultimoRitardoManualeDopoTap;
+        if (haRitardoManuale && typeof scostManualeDopoTap === "number" && scostManualeDopoTap !== ultimoTapScost) {
+          return manualeMin;
+        }
+        return ultimoTapScost;
+      }
+
+      if (haRitardoManuale) {
+        return manualeMin;
+      }
+
+      return 0;
+    }
+
+    function calcolaOrariFermata(treno, punti, idx, oraProgStr) {
+      const partEffMap = getPartenzeEffettiveMap(treno);
+      const arrEffMap = getArriviEffettiviMap(treno);
+      const isOrigine = idx === 0;
+      const isCapolinea = idx === punti.length - 1;
+
+      const oraBase = isOraValida(oraProgStr) ? normalizzaOraDisplay(oraProgStr) : "ND";
+      const ritAttivo = isLiveTrackingAttivo(treno) && treno.stato !== "Cancellato" && treno.stato !== "Non partito"
+        ? calcolaRitardoTotaleMinuti(treno)
+        : 0;
+
+      const arrStimato = oraBase === "ND" ? "ND" : aggiungiMinutiOraStr(oraBase, ritAttivo);
+      const partStimato = arrStimato === "ND" ? "ND" : aggiungiMinutiOraStr(arrStimato, 1);
+
+      const partenzaEffettivaSalvata = isOraValida(partEffMap[String(idx)]) ? partEffMap[String(idx)] : "";
+      const arrivoEffettivoSalvato = isOraValida(arrEffMap[String(idx)]) ? arrEffMap[String(idx)] : "";
+
+      const partEffettiva = partenzaEffettivaSalvata ? partenzaEffettivaSalvata : "ND";
+      const arrEffettivo = arrivoEffettivoSalvato ? arrivoEffettivoSalvato : "ND";
+
+      return {
+        isOrigine,
+        isCapolinea,
+        arrStimato,
+        arrEffettivo,
+        partStimato,
+        partEffettiva,
+        partenzaEffettivaSalvata,
+        arrivoEffettivoSalvato
+      };
+    }
     function getMotivoFormattato(treno) {
       if (!treno) return "";
       const motivo = normalizzaSarone(String(treno.motivoStato || "").trim());
@@ -4337,12 +4353,19 @@
         const min = isNaN(minVal) ? 0 : minVal;
         t.stato = `Ritardo ${min} min`;
         t.motivoStato = motivo;
+        t.ultimoRitardoManualeDopoTap = min;
       } else if (tipo === "Cancellato") {
         t.stato = "Cancellato";
         t.motivoStato = motivo;
+        t.ultimoRitardoManualeDopoTap = null;
+      } else if (tipo === "Non partito") {
+        t.stato = "Non partito";
+        t.motivoStato = motivo;
+        t.ultimoRitardoManualeDopoTap = null;
       } else {
         t.stato = "In orario";
         t.motivoStato = motivo;
+        t.ultimoRitardoManualeDopoTap = 0;
       }
       await salvaDatabase();
     }
@@ -4894,9 +4917,10 @@
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2.5 rounded-lg border border-slate-200/80">
             <div class="sm:col-span-3">
               <label class="block text-[10px] font-bold uppercase text-slate-400 mb-0.5">Stato Circolazione</label>
-              <select id="stato-tipo-${t.id}" class="w-full border rounded-lg px-2 py-1.5 bg-slate-50 font-bold text-xs">
+             <select id="stato-tipo-${t.id}" class="w-full border rounded-lg px-2 py-1.5 bg-slate-50 font-bold text-xs">
                 <option value="In orario" ${tipoSelezionato === "In orario" ? "selected" : ""}>In orario</option>
                 <option value="Ritardo" ${tipoSelezionato === "Ritardo" ? "selected" : ""}>Ritardo / Anticipo</option>
+                <option value="Non partito" ${t.stato === "Non partito" ? "selected" : ""}>Non partito</option>
                 <option value="Cancellato" ${tipoSelezionato === "Cancellato" ? "selected" : ""}>Cancellato</option>
               </select>
             </div>
