@@ -1251,11 +1251,11 @@
       return "";
     }
 
-    function estraiMinutiRitardoManuale(treno) {
-      if (!treno || !isLiveTrackingAttivo(treno) || !treno.stato) return 0;
-      const match = String(treno.stato).match(/ritardo\s+(-?\d+)\s*min/i);
-      return match ? parseInt(match[1], 10) : 0;
-    }
+   function estraiMinutiRitardoManuale(treno) {
+  if (!treno || !treno.stato) return 0;
+  const match = String(treno.stato).match(/ritardo\s+(-?\d+)\s*min/i);
+  return match ? parseInt(match[1], 10) : 0;
+}
 
     function oraInMinuti(oraStr) {
       if (!isOraValida(oraStr)) return null;
@@ -1322,38 +1322,52 @@
 
     // Calcola ritardo totale: il ritardo manuale sovrascrive il sistema, e se arriva un tap con scostamento diverso riallinea
     
+function getDicituraStatoSemplice(treno) {
+  if (!treno) return "In orario";
+  if (treno.stato === "Cancellato") return "Cancellato";
+  if (treno.stato === "Non partito") return "Non partito";
+  const totMin = calcolaRitardoTotaleMinuti(treno);
+  if (totMin > 0) return `Ritardo ${totMin} min`;
+  if (totMin < 0) return `Anticipo ${Math.abs(totMin)} min`;
+  return "In orario";
+}
 
-    function estraiMinutiRitardo(treno) {
-      return calcolaRitardoTotaleMinuti(treno);
-    }
+function calcolaRitardoTotaleMinuti(treno) {
+      if (!treno || treno.stato === "Cancellato" || treno.stato === "Non partito") return 0;
 
-    function getDicituraStatoSemplice(treno) {
-      const stato = String(treno.stato || "In orario").trim();
-      const motivo = normalizzaSarone((treno.motivoStato || "").trim());
-      if (!isLiveTrackingAttivo(treno)) {
-        return stato === "Cancellato" ? "Cancellato" : "Programmato";
+      const punti = getItinerarioCompletoTreno(treno);
+      const partEffMap = getPartenzeEffettiveMap(treno);
+      const arrEffMap = getArriviEffettiviMap(treno);
+
+      const haRitardoManuale = treno.stato && /ritardo\s+(-?\d+)\s*min/i.test(String(treno.stato));
+      const manualeMin = estraiMinutiRitardoManuale(treno);
+
+      const ultimoTapIdx = getIndiceUltimoTapEffettivo(treno, punti);
+      let ultimoTapScost = null;
+      if (ultimoTapIdx >= 0) {
+        const arrEff = arrEffMap[String(ultimoTapIdx)];
+        const partEff = partEffMap[String(ultimoTapIdx)];
+        const oraRifProg = punti[ultimoTapIdx]?.ora;
+        if (isOraValida(arrEff) && isOraValida(oraRifProg)) {
+          ultimoTapScost = scostamentoMinutiConSegno(oraRifProg, arrEff);
+        } else if (isOraValida(partEff) && isOraValida(oraRifProg)) {
+          ultimoTapScost = scostamentoMinutiConSegno(oraRifProg, partEff);
+        }
       }
-      const totMin = calcolaRitardoTotaleMinuti(treno);
 
-      if (stato === "Cancellato") {
-        return motivo ? `Cancellato (${motivo})` : "Cancellato";
+      if (ultimoTapIdx >= 0 && ultimoTapScost !== null) {
+        const scostManualeDopoTap = treno.ultimoRitardoManualeDopoTap;
+        if (haRitardoManuale && typeof scostManualeDopoTap === "number" && scostManualeDopoTap !== ultimoTapScost) {
+          return manualeMin;
+        }
+        return ultimoTapScost;
       }
 
-      if (totMin > 0) {
-        const base = `Ritardo +${totMin} min`;
-        return motivo ? `${base} (${motivo})` : base;
+      if (haRitardoManuale) {
+        return manualeMin;
       }
 
-      if (totMin < 0) {
-        const base = `Anticipo ${totMin} min`;
-        return motivo ? `${base} (${motivo})` : base;
-      }
-
-      if (/^ritardo/i.test(stato)) {
-        return motivo ? `Ritardo (${motivo})` : "Ritardo";
-      }
-
-      return motivo ? `${stato} (${motivo})` : stato;
+      return 0;
     }
 
 function getIndiceUltimoTapEffettivo(treno, punti) {
@@ -1544,7 +1558,7 @@ function getIndiceUltimoTapEffettivo(treno, punti) {
     }
 
     function isTrenoInCircolazione(treno) {
-      if (!treno || !isLiveTrackingAttivo(treno)) return false;
+      if (!treno) return false;
       if (treno.stato === "Cancellato" || treno.stato === "Non partito" || treno.stato === "ND") return false;
       if (trenoArrivatoPassato(treno)) return false;
       if (!isOraValida(treno.oraP)) return false;
@@ -2251,11 +2265,18 @@ function getIndiceUltimoTapEffettivo(treno, punti) {
       }
 
       const candidati = db.treni.filter(t => {
-        if (trenoArrivatoPassato(t)) return false;
-        const numMatch = String(t.numero || "").toLowerCase().includes(query);
-        const catNumMatch = `${t.categoria} ${t.numero}`.toLowerCase().includes(query);
-        return numMatch || catNumMatch;
-      });
+  if (!t || t.stato === "Cancellato") return false;
+  if (isLiveTrackingAttivo(t) && trenoArrivatoPassato(t)) return false;
+
+  const q = String(query || "").trim().toLowerCase();
+  if (!q) return true;
+
+  const numMatch = String(t.numero || "").toLowerCase().includes(q);
+  const catNumMatch = `${t.categoria || ""} ${t.numero || ""}`.toLowerCase().includes(q);
+ const trattaMatch = `${t.partenza || ""} ${t.arrivo || ""}`.toLowerCase().includes(q);
+
+  return numMatch || catNumMatch || trattaMatch;
+});
 
       if (candidati.length === 0) {
         box.innerHTML = `
@@ -4872,11 +4893,12 @@ function getIndiceUltimoTapEffettivo(treno, punti) {
         );
       });
 
-      document.getElementById("admin-lista-treni").innerHTML = treniFiltratiAdmin.map(t => {
-        const isRit = /^ritardo/i.test(t.stato || "");
-        const isCanc = t.stato === "Cancellato";
-        const tipoSelezionato = isCanc ? "Cancellato" : (isRit ? "Ritardo" : "In orario");
-        const minAttuali = isRit ? estraiMinutiRitardoManuale(t) : 0;
+document.getElementById("admin-lista-treni").innerHTML = treniFiltratiAdmin.map(t => {
+        const matchRitardo = String(t.stato || "").match(/^ritardo\s+(-?\d+)\s*min$/i);
+        const tipoSelezionato = matchRitardo
+          ? "Ritardo"
+          : (t.stato === "Cancellato" || t.stato === "Non partito" ? t.stato : "In orario");
+        const minAttuali = matchRitardo ? parseInt(matchRitardo[1], 10) : 0;
         const cap = getStatoCapienzaTreno(t);
         const capLabel = cap.illimitati ? "Posti: illimitati" : `Posti: ${cap.occupati}/${cap.max} (residui: ${cap.residui})`;
         const isLive = isLiveTrackingAttivo(t);
@@ -5079,7 +5101,7 @@ function getIndiceUltimoTapEffettivo(treno, punti) {
 
       tbody.innerHTML = treniOrdinati.map(t => {
         const isLive = isLiveTrackingAttivo(t);
-        const totMin = isLive ? calcolaRitardoTotaleMinuti(t) : 0;
+       const totMin = calcolaRitardoTotaleMinuti(t);
         const isCanc = t.stato === "Cancellato";
         const arrivatoPassato = trenoArrivatoPassato(t);
         const motivoRiga = getMotivoFormattato(t);
@@ -5087,9 +5109,7 @@ function getIndiceUltimoTapEffettivo(treno, punti) {
         let statoBadge = "";
         if (isCanc) {
           statoBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-black bg-red-500/20 text-red-400 border border-red-500/40">Cancellato</span>`;
-        } else if (!isLive) {
-          statoBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-700/80 text-slate-300 border border-slate-600">Programmato</span>`;
-        } else if (arrivatoPassato) {
+        }  else if (arrivatoPassato) {
           statoBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-700 text-slate-300 border border-slate-600">Arrivato</span>`;
         } else if (totMin > 0) {
           statoBadge = `<span class="px-2.5 py-1 rounded-full text-xs font-black bg-amber-500/20 text-amber-300 border border-amber-500/40">Ritardo</span>`;
@@ -5100,14 +5120,12 @@ function getIndiceUltimoTapEffettivo(treno, punti) {
         }
 
         const ritardoCell = isCanc
-          ? `<span class="text-slate-500 font-mono">-</span>`
-          : (!isLive
-              ? `<span class="text-slate-500 font-mono">-</span>`
-              : (totMin > 0
-                  ? `<span class="font-mono font-black text-amber-400">+${totMin} min</span>`
-                  : (totMin < 0
-                      ? `<span class="font-mono font-black text-emerald-400">${totMin} min</span>`
-                      : `<span class="font-mono text-slate-400">0</span>`)));
+        ? `<span class="text-slate-500 font-mono">-</span>`
+        : (totMin > 0
+            ? `<span class="font-mono font-black text-amber-400">+${totMin} min</span>`
+            : (totMin < 0
+                ? `<span class="font-mono font-black text-emerald-400">${totMin} min</span>`
+                : `<span class="font-mono text-slate-400">0</span>`));
 
         const rowClass = isCanc
           ? "bg-red-950/20 text-slate-400 cursor-pointer hover:bg-slate-800/60 transition"
