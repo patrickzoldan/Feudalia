@@ -2071,7 +2071,15 @@
       };
     }
 
-    function trovaSoluzioniConCambioMultigiorno(treniPrimoTratto, treniSecondoTrattoPool, pCercata, aCercata) {
+        function haOrarioDefinitoPerCambio(treno, punto, indicePunto) {
+      if (!treno || !punto) return false;
+      if (punto.nd) return false;
+      if (!isOraValida(punto.ora)) return false;
+      const ts = calcolaTimestampEventoTreno(treno, punto.ora, indicePunto);
+      return ts !== null && !isNaN(ts);
+    }
+
+        function trovaSoluzioniConCambioMultigiorno(treniPrimoTratto, treniSecondoTrattoPool, pCercata, aCercata) {
       if (!pCercata || !aCercata || stessaStazione(pCercata, aCercata)) return [];
 
       const treniDirettiIds = new Set();
@@ -2097,12 +2105,11 @@
           const stazioneCambio = puntoCambio1.stazione;
           if (stessaStazione(stazioneCambio, aCercata)) continue;
 
-          const tsArrivo1Prog = calcolaTimestampEventoTreno(t1, puntoCambio1.ora, i1);
-          const tsArrivo1Eff = tsArrivo1Prog !== null ? tsArrivo1Prog + ritardo1Min * 60000 : null;
+          // Richiede orario ben definito (niente ND) alla fermata di arrivo per il cambio
+          if (!haOrarioDefinitoPerCambio(t1, puntoCambio1, i1)) continue;
 
-          const giornoArrivo1 = (isOraValida(t1.oraP) && isOraValida(puntoCambio1.ora) && oraInMinuti(puntoCambio1.ora) < oraInMinuti(t1.oraP))
-            ? aggiungiGiorniISO(t1.dataViaggio, 1)
-            : t1.dataViaggio;
+          const tsArrivo1Prog = calcolaTimestampEventoTreno(t1, puntoCambio1.ora, i1);
+          const tsArrivo1Eff = tsArrivo1Prog + ritardo1Min * 60000;
 
           treniSecondoTrattoPool.forEach(t2 => {
             if (t2.stato === "Cancellato") return;
@@ -2116,20 +2123,17 @@
             const idxA2 = punti2.findIndex((pt, k) => k > idxCambio2 && stessaStazione(pt.stazione, aCercata));
             if (idxA2 === -1) return;
 
-            const ritardo2Min = estraiMinutiRitardo(t2);
             const puntoPartenza2 = punti2[idxCambio2];
-            const tsPartenza2Prog = calcolaTimestampEventoTreno(t2, puntoPartenza2.ora, idxCambio2);
-            const tsPartenza2Eff = tsPartenza2Prog !== null ? tsPartenza2Prog + ritardo2Min * 60000 : null;
 
-            let attesaEff = null;
-            if (tsArrivo1Eff !== null && tsPartenza2Eff !== null) {
-              attesaEff = Math.round((tsPartenza2Eff - tsArrivo1Eff) / (1000 * 60));
-              if (attesaEff < MINUTI_CAMBIO_MIN || attesaEff > MINUTI_CAMBIO_MAX) return;
-            } else {
-              if (t2.dataViaggio !== giornoArrivo1 && t2.dataViaggio !== aggiungiGiorniISO(giornoArrivo1, 1)) {
-                return;
-              }
-            }
+            // Richiede orario ben definito (niente ND) alla fermata di partenza del secondo treno
+            if (!haOrarioDefinitoPerCambio(t2, puntoPartenza2, idxCambio2)) return;
+
+            const ritardo2Min = estraiMinutiRitardo(t2);
+            const tsPartenza2Prog = calcolaTimestampEventoTreno(t2, puntoPartenza2.ora, idxCambio2);
+            const tsPartenza2Eff = tsPartenza2Prog + ritardo2Min * 60000;
+
+            const attesaEff = Math.round((tsPartenza2Eff - tsArrivo1Eff) / (1000 * 60));
+            if (attesaEff < MINUTI_CAMBIO_MIN || attesaEff > MINUTI_CAMBIO_MAX) return;
 
             const tratta1 = costruisciTrattaSuTreno(t1, idxP1, i1);
             const tratta2 = costruisciTrattaSuTreno(t2, idxCambio2, idxA2);
@@ -2161,6 +2165,7 @@
 
       return soluzioniCambio;
     }
+
 
     function solPassaSogliaTemporale(sol, oraMinimaTimestamp) {
       const oggi = getOggiISO();
